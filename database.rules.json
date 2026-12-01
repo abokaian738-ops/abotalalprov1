@@ -1,0 +1,64 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    
+    "public_config": {
+      ".read": "auth != null",
+      ".write": "auth != null && root.child('users').child(auth.token.email.replace('.', '_').replace('@', '_at_')).child('role').val() === 'admin'"
+    },
+
+    "admin_config": {
+      ".read": "auth != null && root.child('users').child(auth.token.email.replace('.', '_').replace('@', '_at_')).child('role').val() === 'admin'",
+      ".write": "auth != null && root.child('users').child(auth.token.email.replace('.', '_').replace('@', '_at_')).child('role').val() === 'admin'"
+    },
+
+    "plans": {
+      ".read": "auth != null",
+      ".write": "auth != null && root.child('users').child(auth.token.email.replace('.', '_').replace('@', '_at_')).child('role').val() === 'admin'"
+    },
+
+    "customers": {
+      ".read": "auth != null && root.child('users').child(auth.token.email.replace('.', '_').replace('@', '_at_')).child('role').val() === 'admin'",
+      "$customer_key": {
+        ".read": "auth != null && (auth.uid === data.child('authUid').val() || auth.token.email.replace('.', '_').replace('@', '_at_') === $customer_key || root.child('users').child(auth.token.email.replace('.', '_').replace('@', '_at_')).child('role').val() === 'admin')",
+        ".write": "auth != null && (root.child('users').child(auth.token.email.replace('.', '_').replace('@', '_at_')).child('role').val() === 'admin' || (!data.exists() && newData.child('authUid').val() === auth.uid && newData.child('role').val() === 'user' && newData.child('accountStatus').val() === 'TRIAL') || (data.exists() && auth.uid === data.child('authUid').val() && !newData.child('authUid').changed() && !newData.child('role').changed() && !newData.child('accountStatus').changed() && !newData.child('trialStartAt').changed() && !newData.child('trialEndAt').changed() && !newData.child('trialStatus').changed() && !newData.child('boundDeviceId').changed() && !newData.child('deviceFingerprint').changed() && !newData.child('maxRouters').changed() && !newData.child('maxDevices').changed() && !newData.child('maxAllowedDevices').changed() && !newData.child('activeSubscriptionId').changed() && !newData.child('activeLicenseId').changed() && !newData.child('activeLicenseKey').changed() && !newData.child('licenseExpiryTimestamp').changed() && !newData.child('isLifetimeLicense').changed() && !newData.child('directMessage').changed()))",
+        ".validate": "newData.hasChildren(['email', 'authUid', 'fullName', 'phone', 'role', 'accountStatus']) && newData.child('email').isString() && newData.child('authUid').isString()"
+      }
+    },
+
+    "subscriptions": {
+      ".read": "auth != null && root.child('users').child(auth.token.email.replace('.', '_').replace('@', '_at_')).child('role').val() === 'admin'",
+      "$sub_id": {
+        ".read": "auth != null && (auth.uid === data.child('authUid').val() || root.child('users').child(auth.token.email.replace('.', '_').replace('@', '_at_')).child('role').val() === 'admin')",
+        ".write": "auth != null && root.child('users').child(auth.token.email.replace('.', '_').replace('@', '_at_')).child('role').val() === 'admin'"
+      }
+    },
+
+    "licenses": {
+      ".read": "auth != null && root.child('users').child(auth.token.email.replace('.', '_').replace('@', '_at_')).child('role').val() === 'admin'",
+      "$license_id": {
+        ".read": "auth != null && (auth.uid === data.child('authUid').val() || root.child('users').child(auth.token.email.replace('.', '_').replace('@', '_at_')).child('role').val() === 'admin')",
+        ".write": "auth != null && root.child('users').child(auth.token.email.replace('.', '_').replace('@', '_at_')).child('role').val() === 'admin'"
+      }
+    },
+
+    "activation_requests": {
+      ".read": "auth != null && root.child('users').child(auth.token.email.replace('.', '_').replace('@', '_at_')).child('role').val() === 'admin'",
+      "$req_id": {
+        ".read": "auth != null && (auth.uid === data.child('authUid').val() || auth.token.email === data.child('email').val() || root.child('users').child(auth.token.email.replace('.', '_').replace('@', '_at_')).child('role').val() === 'admin')",
+        ".write": "auth != null && (root.child('users').child(auth.token.email.replace('.', '_').replace('@', '_at_')).child('role').val() === 'admin' || (!data.exists() && newData.child('authUid').val() === auth.uid && newData.child('email').val() === auth.token.email))",
+        ".validate": "newData.hasChildren(['requestId', 'email', 'authUid', 'licenseRequestCode', 'deviceFingerprint', 'requestedAt', 'status']) && newData.child('email').val() === auth.token.email"
+      }
+    },
+
+    "users": {
+      ".read": "auth != null && root.child('users').child(auth.token.email.replace('.', '_').replace('@', '_at_')).child('role').val() === 'admin'",
+      "$user_key": {
+        ".read": "auth != null && (auth.uid === data.child('authUid').val() || auth.token.email.replace('.', '_').replace('@', '_at_') === $user_key || root.child('users').child(auth.token.email.replace('.', '_').replace('@', '_at_')).child('role').val() === 'admin')",
+        ".write": "auth != null && (root.child('users').child(auth.token.email.replace('.', '_').replace('@', '_at_')).child('role').val() === 'admin' || (!data.exists() && newData.child('authUid').val() === auth.uid && newData.child('role').val() === 'user' && newData.child('isActivated').val() === false && newData.child('status').val() === 'pending_activation') || (data.exists() && auth.uid === data.child('authUid').val() && !newData.child('authUid').changed() && !newData.child('role').changed() && !newData.child('status').changed() && !newData.child('isActivated').changed() && !newData.child('activationCode').changed() && !newData.child('licenseRequestCode').changed() && !newData.child('isLifetime').changed() && !newData.child('expiryTimestamp').changed() && !newData.child('trialDays').changed() && !newData.child('boundDeviceId').changed() && !newData.child('deviceFingerprint').changed() && !newData.child('maxRouters').changed() && !newData.child('maxDevices').changed() && !newData.child('maxAllowedDevices').changed() && !newData.child('allowedAccountsOnDevice').changed() && !newData.child('isDeviceLocked').changed() && !newData.child('directMessage').changed()))",
+        ".validate": "newData.hasChildren(['email', 'authUid', 'name', 'phone', 'role', 'status', 'isActivated']) && newData.child('email').isString() && newData.child('authUid').isString() && newData.child('role').isString() && newData.child('status').isString() && newData.child('isActivated').isBoolean()"
+      }
+    }
+  }
+}
