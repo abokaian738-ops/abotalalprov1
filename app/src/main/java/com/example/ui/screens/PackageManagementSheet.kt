@@ -30,6 +30,7 @@ fun PackageManagementContent(
     viewModel: TalalProViewModel,
     router: RouterEntity?,
     initialMode: String = "USER_MANAGER",
+    lockMode: Boolean = false,
     isScrollableRoot: Boolean = true,
     modifier: Modifier = Modifier
 ) {
@@ -123,55 +124,57 @@ fun PackageManagementContent(
                     }
                 }
 
-                // Server Switch Pills
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(subBg)
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Surface(
-                        onClick = {
-                            mode = "USER_MANAGER"
-                            selectedHs = null
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (mode == "USER_MANAGER") brightBlue else Color.Transparent,
+                // Server Switch Pills (hidden when locked to Hotspot or User Manager)
+                if (!lockMode) {
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("pkg_mode_um")
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(subBg)
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
-                            Text(
-                                text = "يوزرمانجر (${umProfiles.size})",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (mode == "USER_MANAGER") Color.White else subtitleColor
-                            )
+                        Surface(
+                            onClick = {
+                                mode = "USER_MANAGER"
+                                selectedHs = null
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (mode == "USER_MANAGER") brightBlue else Color.Transparent,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("pkg_mode_um")
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
+                                Text(
+                                    text = "يوزرمانجر (${umProfiles.size})",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (mode == "USER_MANAGER") Color.White else subtitleColor
+                                )
+                            }
                         }
-                    }
-                    Surface(
-                        onClick = {
-                            mode = "HOTSPOT"
-                            selectedUm = null
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (mode == "HOTSPOT") Color(0xFFD97706) else Color.Transparent,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("pkg_mode_hs")
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
-                            Text(
-                                text = "هوتسبوت (${hsProfiles.size})",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (mode == "HOTSPOT") Color.White else subtitleColor
-                            )
+                        Surface(
+                            onClick = {
+                                mode = "HOTSPOT"
+                                selectedUm = null
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (mode == "HOTSPOT") Color(0xFFD97706) else Color.Transparent,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("pkg_mode_hs")
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
+                                Text(
+                                    text = "هوتسبوت (${hsProfiles.size})",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (mode == "HOTSPOT") Color.White else subtitleColor
+                                )
+                            }
                         }
                     }
                 }
@@ -197,7 +200,14 @@ fun PackageManagementContent(
                     }
 
                     Button(
-                        onClick = { viewModel.syncAllPackagesForAddCards(router) },
+                        onClick = {
+                            if (lockMode && router != null) {
+                                if (mode == "USER_MANAGER") viewModel.syncUserManagerData(router)
+                                else viewModel.syncHotspotData(router)
+                            } else {
+                                viewModel.syncAllPackagesForAddCards(router)
+                            }
+                        },
                         colors = ButtonDefaults.buttonColors(containerColor = royalBlue),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier

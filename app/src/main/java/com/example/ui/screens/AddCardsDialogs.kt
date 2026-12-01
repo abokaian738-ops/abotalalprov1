@@ -162,17 +162,21 @@ fun ImportBatchTabContent(
     var batchTitle by remember { mutableStateOf("") }
     var rawCardsText by remember { mutableStateOf("") }
     var pushToRouter by remember { mutableStateOf(activeRouter != null) }
-    var serverType by remember { mutableStateOf(packages.firstOrNull()?.serverType ?: "HOTSPOT") }
-    var selectedPkgName by remember { mutableStateOf(packages.firstOrNull()?.name ?: "default") }
-    var priceLabel by remember { mutableStateOf(packages.firstOrNull()?.priceLabel ?: "100 RY") }
+    var serverType by remember { mutableStateOf("HOTSPOT") }
+    val scopedPackages = remember(packages, serverType) {
+        packages.filter { it.serverType.equals(serverType, ignoreCase = true) }
+    }
+    var selectedPkgName by remember { mutableStateOf(scopedPackages.firstOrNull()?.name ?: "default") }
+    var priceLabel by remember { mutableStateOf(scopedPackages.firstOrNull()?.priceLabel ?: "100 RY") }
     var pkgMenuExpanded by remember { mutableStateOf(false) }
     var tmplMenuExpanded by remember { mutableStateOf(false) }
 
-    LaunchedEffect(packages) {
-        if (packages.isNotEmpty() && packages.none { it.name == selectedPkgName }) {
-            selectedPkgName = packages.first().name
-            serverType = packages.first().serverType
-            priceLabel = packages.first().priceLabel
+    LaunchedEffect(scopedPackages, serverType) {
+        val currentMatch = scopedPackages.firstOrNull { it.name == selectedPkgName }
+        if (currentMatch == null) {
+            val first = scopedPackages.firstOrNull()
+            selectedPkgName = first?.name ?: "default"
+            priceLabel = first?.priceLabel ?: "100 RY"
         }
     }
 
@@ -254,7 +258,34 @@ fun ImportBatchTabContent(
                     }
                 }
 
-                // Target package picker
+                // Isolated System Selector (Hotspot vs User Manager)
+                Text("النظام المستهدف للدفعة المستوردة", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = titleColor)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val isHs = serverType == "HOTSPOT"
+                    FilterChip(
+                        selected = isHs,
+                        onClick = { serverType = "HOTSPOT" },
+                        label = { Text("نظام الهوتسبوت", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 44.dp)
+                            .testTag("import_sys_hotspot")
+                    )
+                    FilterChip(
+                        selected = !isHs,
+                        onClick = { serverType = "USER_MANAGER" },
+                        label = { Text("نظام اليوزرمانجر", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 44.dp)
+                            .testTag("import_sys_um")
+                    )
+                }
+
+                // Target package picker (strictly filtered by serverType)
                 Text("الباقة المرتبطة بالدفعة المستوردة", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = titleColor)
                 Box {
                     OutlinedCard(
@@ -291,18 +322,17 @@ fun ImportBatchTabContent(
                         expanded = pkgMenuExpanded,
                         onDismissRequest = { pkgMenuExpanded = false }
                     ) {
-                        if (packages.isEmpty()) {
+                        if (scopedPackages.isEmpty()) {
                             DropdownMenuItem(
-                                text = { Text("لا توجد باقات متزامنة — اضغط تحديث الباقات") },
+                                text = { Text("لا توجد باقات متزامنة لهذا النظام — اضغط تحديث الباقات") },
                                 onClick = { pkgMenuExpanded = false }
                             )
                         } else {
-                            packages.forEach { pkg ->
+                            scopedPackages.forEach { pkg ->
                                 DropdownMenuItem(
                                     text = { Text(pkg.displayLabel, fontSize = 12.sp) },
                                     onClick = {
                                         selectedPkgName = pkg.name
-                                        serverType = pkg.serverType
                                         priceLabel = pkg.priceLabel
                                         pkgMenuExpanded = false
                                     }
@@ -968,6 +998,10 @@ fun BatchPostGenerationDialog(
     val subtitleColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
     val accentBlue = if (isDarkTheme) Color(0xFF60A5FA) else AddCardsBrightBlue
 
+    val isUserManagerBatch = batch.serverType.equals("USER_MANAGER", ignoreCase = true)
+    val scopedPackages = remember(packages, batch.serverType) {
+        packages.filter { it.serverType.equals(batch.serverType, ignoreCase = true) }
+    }
     var selectedTargetProfile by remember(batch.profileName) { mutableStateOf(batch.profileName.ifBlank { "default" }) }
     var profileMenuExpanded by remember { mutableStateOf(false) }
 
@@ -1008,7 +1042,7 @@ fun BatchPostGenerationDialog(
                             color = titleColor
                         )
                         Text(
-                            text = "العدد: ${batch.cardsCount} كرت • الراوتر: ${activeRouter?.name ?: "غير محدد"}",
+                            text = "النظام: ${if (isUserManagerBatch) "يوزرمانجر" else "هوتسبوت"} • العدد: ${batch.cardsCount} كرت • الراوتر: ${activeRouter?.name ?: "غير محدد"}",
                             fontSize = 11.sp,
                             color = subtitleColor
                         )
@@ -1016,7 +1050,12 @@ fun BatchPostGenerationDialog(
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("الباقة المستهدفة عند الرفع:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = titleColor)
+                    Text(
+                        text = if (isUserManagerBatch) "باقة اليوزرمانجر المستهدفة عند الرفع:" else "باقة الهوتسبوت المستهدفة عند الرفع:",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = titleColor
+                    )
                     Box {
                         OutlinedCard(
                             onClick = { profileMenuExpanded = true },
@@ -1051,52 +1090,66 @@ fun BatchPostGenerationDialog(
                             expanded = profileMenuExpanded,
                             onDismissRequest = { profileMenuExpanded = false }
                         ) {
-                            packages.forEach { pkg ->
+                            if (scopedPackages.isEmpty()) {
                                 DropdownMenuItem(
-                                    text = { Text(pkg.displayLabel, fontSize = 12.sp) },
-                                    onClick = {
-                                        selectedTargetProfile = pkg.name
-                                        profileMenuExpanded = false
-                                    }
+                                    text = { Text(selectedTargetProfile, fontSize = 12.sp) },
+                                    onClick = { profileMenuExpanded = false }
                                 )
+                            } else {
+                                scopedPackages.forEach { pkg ->
+                                    DropdownMenuItem(
+                                        text = { Text(pkg.displayLabel, fontSize = 12.sp) },
+                                        onClick = {
+                                            selectedTargetProfile = pkg.name
+                                            profileMenuExpanded = false
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
-                Button(
-                    onClick = { onPushToHotspot(selectedTargetProfile) },
-                    enabled = !isProcessing,
-                    colors = ButtonDefaults.buttonColors(containerColor = AddCardsRoyalBlue),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 50.dp)
-                        .testTag("push_batch_hotspot_btn")
-                ) {
-                    if (isProcessing) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
-                        Spacer(modifier = Modifier.width(8.dp))
-                    } else {
-                        Icon(Icons.Default.WifiTethering, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
+                if (!isUserManagerBatch) {
+                    Button(
+                        onClick = { onPushToHotspot(selectedTargetProfile) },
+                        enabled = !isProcessing,
+                        colors = ButtonDefaults.buttonColors(containerColor = AddCardsRoyalBlue),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 50.dp)
+                            .testTag("push_batch_hotspot_btn")
+                    ) {
+                        if (isProcessing) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                            Spacer(modifier = Modifier.width(8.dp))
+                        } else {
+                            Icon(Icons.Default.WifiTethering, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        Text("إضافة الدفعة إلى سيرفر الهوتسبوت (Hotspot)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White)
                     }
-                    Text("إضافة الدفعة إلى سيرفر الهوتسبوت (Hotspot)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White)
-                }
-
-                Button(
-                    onClick = { onPushToUserManager(selectedTargetProfile) },
-                    enabled = !isProcessing,
-                    colors = ButtonDefaults.buttonColors(containerColor = AddCardsBrightBlue),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 50.dp)
-                        .testTag("push_batch_um_btn")
-                ) {
-                    Icon(Icons.Default.CreditCard, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("إضافة الدفعة إلى سيرفر اليوزرمانجر (User Manager)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White)
+                } else {
+                    Button(
+                        onClick = { onPushToUserManager(selectedTargetProfile) },
+                        enabled = !isProcessing,
+                        colors = ButtonDefaults.buttonColors(containerColor = AddCardsBrightBlue),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 50.dp)
+                            .testTag("push_batch_um_btn")
+                    ) {
+                        if (isProcessing) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                            Spacer(modifier = Modifier.width(8.dp))
+                        } else {
+                            Icon(Icons.Default.CreditCard, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        Text("إضافة الدفعة إلى سيرفر اليوزرمانجر (User Manager)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White)
+                    }
                 }
 
                 OutlinedButton(

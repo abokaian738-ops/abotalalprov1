@@ -390,7 +390,8 @@ fun HotspotScreen(
                                     PackageManagementContent(
                                         viewModel = viewModel,
                                         router = selectedRouter,
-                                        initialMode = "HOTSPOT"
+                                        initialMode = "HOTSPOT",
+                                        lockMode = true
                                     )
                                 }
                             }

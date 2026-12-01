@@ -27,7 +27,8 @@ data class MikroTikResponse(
     val isSuccess: Boolean,
     val results: List<Map<String, String>> = emptyList(),
     val errorMessage: String? = null,
-    val pingTimeMs: Long = 0L
+    val pingTimeMs: Long = 0L,
+    val returnedId: String? = null
 )
 
 data class RouterSystemInfo(
@@ -1007,37 +1008,83 @@ class MikroTikApiClient(
 
             if (serverType.equals("USER_MANAGER", ignoreCase = true)) {
                 val v6Probe = executeCommand(inStream, outStream, listOf("/tool/user-manager/profile/print"))
-                val useV7 = !v6Probe.isSuccess
+                val v7Probe = if (!v6Probe.isSuccess) {
+                    executeCommand(inStream, outStream, listOf("/user-manager/profile/print"))
+                } else {
+                    MikroTikResponse(isSuccess = false)
+                }
+                val useV7 = !v6Probe.isSuccess && v7Probe.isSuccess
+                if (!v6Probe.isSuccess && !v7Probe.isSuccess) {
+                    return@withContext Pair(0, "خدمة User Manager غير مفعلة أو غير متاحة على هذا الراوتر")
+                }
+
+                val availableProfiles = if (!useV7) {
+                    v6Probe.results.mapNotNull { it["name"]?.trim() }.filter { it.isNotBlank() }
+                } else {
+                    v7Probe.results.mapNotNull { it["name"]?.trim() }.filter { it.isNotBlank() }
+                }
+                val resolvedProfile = when {
+                    cleanProfile.isBlank() -> availableProfiles.firstOrNull() ?: ""
+                    else -> availableProfiles.firstOrNull { it.equals(cleanProfile, ignoreCase = true) }
+                        ?: if (cleanProfile.equals("default", ignoreCase = true)) {
+                            availableProfiles.firstOrNull() ?: ""
+                        } else {
+                            cleanProfile
+                        }
+                }
 
                 val v6Customer = if (!useV7) {
                     val custRes = executeCommand(inStream, outStream, listOf("/tool/user-manager/customer/print"))
-                    custRes.results.firstOrNull()?.get("login")
-                        ?: custRes.results.firstOrNull()?.get("username")
+                    val matchedCust = custRes.results.firstOrNull { row ->
+                        val loginName = row["login"] ?: row["username"] ?: ""
+                        loginName.equals(username, ignoreCase = true)
+                    } ?: custRes.results.firstOrNull()
+                    matchedCust?.get("login")
+                        ?: matchedCust?.get("username")
                         ?: username.ifBlank { "admin" }
                 } else "admin"
 
                 for ((uName, uPass) in cards) {
+                    val safeUser = uName.trim()
+                    val safePass = uPass.ifBlank { safeUser }
+                    if (safeUser.isBlank()) continue
                     if (!useV7) {
                         val wordsV6 = mutableListOf(
                             "/tool/user-manager/user/add",
                             "=customer=$v6Customer",
-                            "=username=$uName",
-                            "=password=$uPass"
+                            "=username=$safeUser",
+                            "=password=$safePass"
                         )
                         if (comment.isNotBlank()) wordsV6.add("=comment=$comment")
                         val rV6 = executeCommand(inStream, outStream, wordsV6)
                         if (rV6.isSuccess) {
-                            if (cleanProfile.isNotBlank() && !cleanProfile.equals("default", ignoreCase = true)) {
-                                executeCommand(
+                            if (resolvedProfile.isNotBlank() && !resolvedProfile.equals("default", ignoreCase = true)) {
+                                val targetNum = rV6.returnedId?.takeIf { it.isNotBlank() } ?: safeUser
+                                var actRes = executeCommand(
                                     inStream,
                                     outStream,
                                     listOf(
                                         "/tool/user-manager/user/create-and-activate-profile",
-                                        "=numbers=$uName",
-                                        "=profile=$cleanProfile",
+                                        "=numbers=$targetNum",
+                                        "=profile=$resolvedProfile",
                                         "=customer=$v6Customer"
                                     )
                                 )
+                                if (!actRes.isSuccess && targetNum != safeUser) {
+                                    actRes = executeCommand(
+                                        inStream,
+                                        outStream,
+                                        listOf(
+                                            "/tool/user-manager/user/create-and-activate-profile",
+                                            "=numbers=$safeUser",
+                                            "=profile=$resolvedProfile",
+                                            "=customer=$v6Customer"
+                                        )
+                                    )
+                                }
+                                if (!actRes.isSuccess) {
+                                    lastError = actRes.errorMessage
+                                }
                             }
                             addedCount++
                         } else {
@@ -1046,22 +1093,36 @@ class MikroTikApiClient(
                     } else {
                         val wordsV7 = mutableListOf(
                             "/user-manager/user/add",
-                            "=name=$uName",
-                            "=password=$uPass"
+                            "=name=$safeUser",
+                            "=password=$safePass"
                         )
                         if (comment.isNotBlank()) wordsV7.add("=comment=$comment")
                         val rV7 = executeCommand(inStream, outStream, wordsV7)
                         if (rV7.isSuccess) {
-                            if (cleanProfile.isNotBlank() && !cleanProfile.equals("default", ignoreCase = true)) {
-                                executeCommand(
+                            if (resolvedProfile.isNotBlank() && !resolvedProfile.equals("default", ignoreCase = true)) {
+                                val upRes = executeCommand(
                                     inStream,
                                     outStream,
                                     listOf(
                                         "/user-manager/user-profile/add",
-                                        "=user=$uName",
-                                        "=profile=$cleanProfile"
+                                        "=user=$safeUser",
+                                        "=profile=$resolvedProfile"
                                     )
                                 )
+                                if (!upRes.isSuccess) {
+                                    val setRes = executeCommand(
+                                        inStream,
+                                        outStream,
+                                        listOf(
+                                            "/user-manager/user/set",
+                                            "=.id=${rV7.returnedId ?: safeUser}",
+                                            "=group=$resolvedProfile"
+                                        )
+                                    )
+                                    if (!setRes.isSuccess) {
+                                        lastError = upRes.errorMessage ?: setRes.errorMessage
+                                    }
+                                }
                             }
                             addedCount++
                         } else {
@@ -1070,12 +1131,28 @@ class MikroTikApiClient(
                     }
                 }
             } else {
-                val targetProfile = cleanProfile.ifBlank { "default" }
+                val hsProfRes = executeCommand(inStream, outStream, listOf("/ip/hotspot/user/profile/print"))
+                val hsProfiles = hsProfRes.results.mapNotNull { it["name"]?.trim() }.filter { it.isNotBlank() }
+                val requestedProfile = cleanProfile.ifBlank { "default" }
+                val matchedProfile = hsProfiles.firstOrNull { it.equals(requestedProfile, ignoreCase = true) }
+                val targetProfile = when {
+                    matchedProfile != null -> matchedProfile
+                    hsProfiles.isNotEmpty() && requestedProfile.equals("default", ignoreCase = true) -> hsProfiles.first()
+                    hsProfiles.isNotEmpty() -> return@withContext Pair(
+                        0,
+                        "الباقة [$requestedProfile] غير موجودة في سيرفر الهوتسبوت على الراوتر (الباقات المتوفرة: ${hsProfiles.take(5).joinToString("، ")})"
+                    )
+                    else -> requestedProfile
+                }
+
                 for ((uName, uPass) in cards) {
+                    val safeUser = uName.trim()
+                    val safePass = uPass.ifBlank { safeUser }
+                    if (safeUser.isBlank()) continue
                     val words = mutableListOf(
                         "/ip/hotspot/user/add",
-                        "=name=$uName",
-                        "=password=$uPass",
+                        "=name=$safeUser",
+                        "=password=$safePass",
                         "=profile=$targetProfile"
                     )
                     if (comment.isNotBlank()) words.add("=comment=$comment")
@@ -1083,7 +1160,12 @@ class MikroTikApiClient(
                     if (r.isSuccess) addedCount++ else lastError = r.errorMessage
                 }
             }
-            Pair(addedCount, if (addedCount == 0) lastError else null)
+            val friendlyErr = if (addedCount == 0 && !lastError.isNullOrBlank()) {
+                ArabicLogTranslator.translateAppErrorToArabic(lastError)
+            } else if (addedCount == 0) {
+                "لم يتم قبول أي كرت من السيرفر"
+            } else null
+            Pair(addedCount, friendlyErr)
         } catch (e: Exception) {
             Log.e(tag, "addBatchCardsOnRouter error", e)
             Pair(0, ArabicLogTranslator.translateAppErrorToArabic(e.message ?: "تعذر الاتصال بالراوتر"))
@@ -3837,6 +3919,7 @@ class MikroTikApiClient(
         val items = mutableListOf<Map<String, String>>()
         var isDone = false
         var errorMessage: String? = null
+        var retId: String? = null
 
         while (!isDone) {
             val sentence = readSentence(inStream)
@@ -3857,7 +3940,10 @@ class MikroTikApiClient(
                     }
                     items.add(map)
                 }
-                "!done" -> isDone = true
+                "!done" -> {
+                    retId = sentence.firstOrNull { it.startsWith("=ret=") }?.substringAfter("=ret=")
+                    isDone = true
+                }
                 "!trap" -> {
                     errorMessage = sentence.firstOrNull { it.startsWith("=message=") }?.substringAfter("=message=")
                     isDone = true
@@ -3873,7 +3959,8 @@ class MikroTikApiClient(
         return MikroTikResponse(
             isSuccess = errorMessage == null,
             results = items,
-            errorMessage = errorMessage
+            errorMessage = errorMessage,
+            returnedId = retId
         )
     }
 

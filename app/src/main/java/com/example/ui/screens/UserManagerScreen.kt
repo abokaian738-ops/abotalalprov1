@@ -378,7 +378,8 @@ fun UserManagerScreen(
                                     PackageManagementContent(
                                         viewModel = viewModel,
                                         router = selectedRouter,
-                                        initialMode = "USER_MANAGER"
+                                        initialMode = "USER_MANAGER",
+                                        lockMode = true
                                     )
                                 }
                             }

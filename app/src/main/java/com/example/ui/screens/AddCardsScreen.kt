@@ -124,33 +124,32 @@ fun AddCardsScreen(
 
     var modeTab by remember { mutableIntStateOf(0) }
 
-    var serverFilter by remember { mutableStateOf("ALL") }
+    var serverType by remember { mutableStateOf("HOTSPOT") }
     val allPackages = remember(umProfiles, hsProfiles) {
         buildUnifiedPackageOptions(umProfiles, hsProfiles)
     }
-    val filteredPackages = remember(allPackages, serverFilter) {
-        when (serverFilter) {
-            "USER_MANAGER" -> allPackages.filter { it.serverType == "USER_MANAGER" }
-            "HOTSPOT" -> allPackages.filter { it.serverType == "HOTSPOT" }
-            else -> allPackages
-        }
+    val filteredPackages = remember(allPackages, serverType) {
+        allPackages.filter { it.serverType == serverType }
     }
 
     var selectedPkgId by remember { mutableStateOf<String?>(null) }
-    var serverType by remember { mutableStateOf("HOTSPOT") }
     var selectedProfileName by remember { mutableStateOf("default") }
     var priceText by remember { mutableStateOf("100 RY") }
     var customProfileOverride by remember { mutableStateOf("") }
 
-    LaunchedEffect(filteredPackages) {
+    LaunchedEffect(filteredPackages, serverType) {
         val currentMatch = filteredPackages.firstOrNull { it.id == selectedPkgId }
-        if (currentMatch == null && filteredPackages.isNotEmpty()) {
-            val first = filteredPackages.first()
-            selectedPkgId = first.id
-            selectedProfileName = first.name
-            serverType = first.serverType
-            priceText = first.priceLabel
-            customProfileOverride = ""
+        if (currentMatch == null) {
+            if (filteredPackages.isNotEmpty()) {
+                val first = filteredPackages.first()
+                selectedPkgId = first.id
+                selectedProfileName = first.name
+                priceText = first.priceLabel
+                customProfileOverride = ""
+            } else {
+                selectedPkgId = null
+                selectedProfileName = "default"
+            }
         }
     }
 
@@ -546,33 +545,23 @@ fun AddCardsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     ServerFilterPill(
-                                        label = "الكل (${allPackages.size})",
-                                        selected = serverFilter == "ALL",
+                                        label = "نظام الهوتسبوت (${hsProfiles.size})",
+                                        selected = serverType == "HOTSPOT",
                                         cardBg = cardBg,
-                                        selectedTextColor = accentBlue,
+                                        selectedTextColor = AddCardsCrimson,
                                         unselectedTextColor = subtitleColor,
-                                        tag = "filter_all_packages",
-                                        onClick = { serverFilter = "ALL" },
+                                        tag = "filter_hs_packages",
+                                        onClick = { serverType = "HOTSPOT" },
                                         modifier = Modifier.weight(1f)
                                     )
                                     ServerFilterPill(
-                                        label = "يوزرمانجر (${umProfiles.size})",
-                                        selected = serverFilter == "USER_MANAGER",
+                                        label = "نظام اليوزرمانجر (${umProfiles.size})",
+                                        selected = serverType == "USER_MANAGER",
                                         cardBg = cardBg,
                                         selectedTextColor = accentBlue,
                                         unselectedTextColor = subtitleColor,
                                         tag = "filter_um_packages",
-                                        onClick = { serverFilter = "USER_MANAGER" },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    ServerFilterPill(
-                                        label = "هوتسبوت (${hsProfiles.size})",
-                                        selected = serverFilter == "HOTSPOT",
-                                        cardBg = cardBg,
-                                        selectedTextColor = accentBlue,
-                                        unselectedTextColor = subtitleColor,
-                                        tag = "filter_hs_packages",
-                                        onClick = { serverFilter = "HOTSPOT" },
+                                        onClick = { serverType = "USER_MANAGER" },
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -698,9 +687,6 @@ fun AddCardsScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Surface(
-                                        onClick = {
-                                            serverType = if (serverType == "HOTSPOT") "USER_MANAGER" else "HOTSPOT"
-                                        },
                                         shape = RoundedCornerShape(10.dp),
                                         color = if (serverType == "HOTSPOT") AddCardsCrimson.copy(alpha = 0.14f) else AddCardsBrightBlue.copy(alpha = 0.14f),
                                         modifier = Modifier
@@ -1701,16 +1687,19 @@ private fun BatchHistoryRow(
                         text = { Text("تعديل الدفعة والباقة والقالب") },
                         onClick = { menuExpanded = false; onEditBatch() }
                     )
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(Icons.Default.WifiTethering, contentDescription = null, tint = Color(0xFFF59E0B)) },
-                        text = { Text(if (batch.isSyncedToRouter) "إعادة الإضافة إلى سيرفر الهوتسبوت" else "إضافة إلى سيرفر الهوتسبوت (Hotspot)") },
-                        onClick = { menuExpanded = false; onSyncHotspot() }
-                    )
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(Icons.Default.CreditCard, contentDescription = null, tint = accentBlue) },
-                        text = { Text(if (batch.isSyncedToRouter) "إعادة الإضافة إلى سيرفر اليوزرمانجر" else "إضافة إلى سيرفر اليوزرمانجر (User Manager)") },
-                        onClick = { menuExpanded = false; onSyncUserManager() }
-                    )
+                    if (batch.serverType.equals("HOTSPOT", ignoreCase = true)) {
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Default.WifiTethering, contentDescription = null, tint = Color(0xFFF59E0B)) },
+                            text = { Text(if (batch.isSyncedToRouter) "إعادة الإضافة إلى سيرفر الهوتسبوت" else "إضافة إلى سيرفر الهوتسبوت (Hotspot)") },
+                            onClick = { menuExpanded = false; onSyncHotspot() }
+                        )
+                    } else {
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Default.CreditCard, contentDescription = null, tint = accentBlue) },
+                            text = { Text(if (batch.isSyncedToRouter) "إعادة الإضافة إلى سيرفر اليوزرمانجر" else "إضافة إلى سيرفر اليوزرمانجر (User Manager)") },
+                            onClick = { menuExpanded = false; onSyncUserManager() }
+                        )
+                    }
                     DropdownMenuItem(
                         leadingIcon = {
                             Icon(

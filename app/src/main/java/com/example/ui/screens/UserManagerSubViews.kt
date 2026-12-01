@@ -56,15 +56,14 @@ fun UmBatchReportsSubView(
     val subtitleColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
     val accentBlue = if (isDarkTheme) Color(0xFF60A5FA) else SysBrightBlue
 
-    var onlyUserManager by remember { mutableStateOf(true) }
     var search by remember { mutableStateOf("") }
     var viewingBatch by remember { mutableStateOf<CardBatchEntity?>(null) }
     var a4PreviewCards by remember { mutableStateOf<List<GeneratedCardPrintItem>>(emptyList()) }
     var a4PreviewTemplate by remember { mutableStateOf<CardTemplateEntity?>(null) }
 
-    val filteredBatches = remember(batches, onlyUserManager, search, router?.id) {
+    val filteredBatches = remember(batches, search, router?.id) {
         batches.filter { b ->
-            val matchType = !onlyUserManager || b.serverType.equals("USER_MANAGER", ignoreCase = true)
+            val matchType = b.serverType.equals("USER_MANAGER", ignoreCase = true)
             val matchSearch = search.isBlank() ||
                 b.batchCode.contains(search, ignoreCase = true) ||
                 b.profileName.contains(search, ignoreCase = true) ||
@@ -93,25 +92,12 @@ fun UmBatchReportsSubView(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text("تقارير الدفعات المولدة", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = titleColor)
+                            Text("تقارير دفعات اليوزرمانجر", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = titleColor)
                             Text("عدد الدفعات: ${filteredBatches.size} • إجمالي الكروت: $totalCardsInBatches", fontSize = 11.sp, color = subtitleColor)
                         }
                         TextButton(onClick = onOpenAddCardsScreen) {
                             Text("صفحة الدفعات", fontSize = 11.sp, color = accentBlue, fontWeight = FontWeight.Bold)
                         }
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = onlyUserManager,
-                            onClick = { onlyUserManager = true },
-                            label = { Text("يوزرمانجر فقط", fontSize = 11.sp) }
-                        )
-                        FilterChip(
-                            selected = !onlyUserManager,
-                            onClick = { onlyUserManager = false },
-                            label = { Text("كل الدفعات", fontSize = 11.sp) }
-                        )
                     }
 
                     OutlinedTextField(

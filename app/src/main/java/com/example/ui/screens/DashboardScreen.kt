@@ -65,6 +65,7 @@ fun DashboardScreen(
     val hotspotUsers by viewModel.hotspotUsers.collectAsState()
     val hotspotActiveSessions by viewModel.hotspotActiveSessions.collectAsState()
     val financialRecords by viewModel.financialRecords.collectAsState()
+    val cardBatches by viewModel.cardBatches.collectAsState()
     val isRefreshingDashboard by viewModel.isRefreshingDashboard.collectAsState()
     val isDarkTheme by viewModel.isDarkTheme.collectAsState()
 
@@ -89,20 +90,53 @@ fun DashboardScreen(
         if (totalNum > 0f) (freeNum / totalNum).coerceIn(0.05f, 1f) else 0.35f
     }
 
+    val numberFmt = remember { DecimalFormat("#,##0") }
     val totalSalesAmount = remember(financialRecords) {
         financialRecords.filter { it.type == "INCOME" }.sumOf { it.amount }
     }
-    val freeCardsCount = remember(userManagerUsers, hotspotUsers) {
-        val umFree = userManagerUsers.count {
-            it.comment.contains("free", ignoreCase = true) || it.comment.contains("مجان")
-        }
-        val hsFree = hotspotUsers.count {
-            it.comment.contains("free", ignoreCase = true) || it.comment.contains("مجان")
-        }
-        umFree + hsFree
-    }
     val formattedSales = remember(totalSalesAmount) {
         if (totalSalesAmount <= 0.0) "-" else DecimalFormat("#,##0.##").format(totalSalesAmount)
+    }
+    val totalBatchGeneratedCards = remember(cardBatches) {
+        cardBatches.sumOf { it.cardsCount }
+    }
+    val generatedLast30Days = remember(cardBatches) {
+        val cutoff = System.currentTimeMillis() - 30L * 24L * 60L * 60L * 1000L
+        cardBatches.filter { it.createdAt >= cutoff }.sumOf { it.cardsCount }
+    }
+    val generatedCardsDisplay = remember(totalBatchGeneratedCards, hotspotUsers.size) {
+        val total = if (totalBatchGeneratedCards > 0) totalBatchGeneratedCards else hotspotUsers.size
+        numberFmt.format(total)
+    }
+    val soldCardsCount = remember(userManagerUsers, hotspotUsers) {
+        val umUsed = userManagerUsers.count {
+            it.uptime.isNotBlank() && it.uptime != "0s" && it.uptime != "00:00:00"
+        }
+        val hsUsed = hotspotUsers.count {
+            it.uptime.isNotBlank() && it.uptime != "0s" && it.uptime != "00:00:00"
+        }
+        umUsed + hsUsed
+    }
+    val soldCardsDisplay = remember(soldCardsCount) {
+        if (soldCardsCount <= 0) "-" else numberFmt.format(soldCardsCount)
+    }
+    val remainingCardsCount = remember(userManagerUsers, hotspotUsers) {
+        val umUnused = userManagerUsers.count {
+            !it.isDisabled && (it.uptime.isBlank() || it.uptime == "0s" || it.uptime == "00:00:00")
+        }
+        val hsUnused = hotspotUsers.count {
+            !it.isDisabled && (it.uptime.isBlank() || it.uptime == "0s" || it.uptime == "00:00:00")
+        }
+        umUnused + hsUnused
+    }
+    val remainingCardsDisplay = remember(remainingCardsCount, soldCardsCount, hotspotUsers.size, userManagerUsers.size) {
+        if (hotspotUsers.isEmpty() && userManagerUsers.isEmpty()) {
+            "-"
+        } else if (soldCardsCount <= 0 && remainingCardsCount <= 0) {
+            "-"
+        } else {
+            numberFmt.format(remainingCardsCount)
+        }
     }
 
     val bgTop = if (isDarkTheme) Color(0xFF0A1228) else Color(0xFFEAF1FD)
@@ -230,12 +264,11 @@ fun DashboardScreen(
                             SummaryStatMiniCard(
                                 title = "إجمالي البيع",
                                 value = formattedSales,
-                                valueColor = HomeCrimson,
-                                subtitle = "نظام اليوزرمانجر",
+                                valueColor = textPrimary,
+                                subtitle = "نظام الهوتسبوت",
                                 icon = Icons.Default.PointOfSale,
-                                iconBg = if (isDarkTheme) Color(0xFF162D5A) else Color(0xFFEAF2FF),
-                                iconTint = HomeBrightBlue,
-                                cornerAccentColor = HomeCrimson,
+                                iconBg = if (isDarkTheme) Color(0xFF16324A) else Color(0xFFEAF3F8),
+                                iconTint = if (isDarkTheme) Color(0xFF38BDF8) else Color(0xFF0F6B7A),
                                 cardBg = cardBg,
                                 cardBorder = cardBorder,
                                 textPrimary = textPrimary,
@@ -246,20 +279,19 @@ fun DashboardScreen(
                             )
 
                             SummaryStatMiniCard(
-                                title = "الكروت المجانية",
-                                value = "$freeCardsCount",
-                                valueColor = HomeCrimson,
-                                subtitle = "الأكواد خلال 30 يوماً",
+                                title = "الكروت المولدة",
+                                value = generatedCardsDisplay,
+                                valueColor = textPrimary,
+                                subtitle = "الكروت خلال 30 يوماً: ${numberFmt.format(generatedLast30Days)}",
                                 icon = Icons.Default.CreditCard,
-                                iconBg = if (isDarkTheme) Color(0xFF431320) else Color(0xFFFEECEE),
-                                iconTint = HomeCrimson,
-                                cornerAccentColor = HomeBrightBlue,
+                                iconBg = if (isDarkTheme) Color(0xFF3B2B14) else Color(0xFFFAF3E6),
+                                iconTint = if (isDarkTheme) Color(0xFFFBBF24) else Color(0xFFB45309),
                                 cardBg = cardBg,
                                 cardBorder = cardBorder,
                                 textPrimary = textPrimary,
                                 textSecondary = textSecondary,
-                                onClick = { viewModel.setTab(ScreenTab.USER_MANAGER) },
-                                testTag = "stat_free_cards",
+                                onClick = { viewModel.setTab(ScreenTab.ADD_CARDS) },
+                                testTag = "stat_generated_cards",
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -270,14 +302,12 @@ fun DashboardScreen(
                         ) {
                             SummaryStatMiniCard(
                                 title = "الكروت المباعة",
-                                value = "كروت يوزرمانجر ${userManagerUsers.size}",
+                                value = soldCardsDisplay,
                                 valueColor = textPrimary,
-                                valueFontSizeSp = 13,
-                                subtitle = null,
+                                subtitle = "كروت يوزرمانجر: ${numberFmt.format(userManagerUsers.size)}",
                                 icon = Icons.Default.CheckCircle,
-                                iconBg = if (isDarkTheme) Color(0xFF0E3B2E) else Color(0xFFE7F9F1),
+                                iconBg = if (isDarkTheme) Color(0xFF0E3B2E) else Color(0xFFE8F7F0),
                                 iconTint = Color(0xFF10B981),
-                                cornerAccentColor = HomeBrightBlue,
                                 cardBg = cardBg,
                                 cardBorder = cardBorder,
                                 textPrimary = textPrimary,
@@ -288,20 +318,19 @@ fun DashboardScreen(
                             )
 
                             SummaryStatMiniCard(
-                                title = "الكروت المضافة",
-                                value = "${hotspotUsers.size}",
+                                title = "الكروت المتبقية",
+                                value = remainingCardsDisplay,
                                 valueColor = textPrimary,
-                                subtitle = "كروت الهوتسبوت ${hotspotUsers.size}",
-                                icon = Icons.Default.ConfirmationNumber,
-                                iconBg = if (isDarkTheme) Color(0xFF162D5A) else Color(0xFFEAF2FF),
-                                iconTint = HomeBrightBlue,
-                                cornerAccentColor = HomeBrightBlue,
+                                subtitle = "كروت الهوتسبوت: ${numberFmt.format(hotspotUsers.size)}",
+                                icon = Icons.Default.Inventory2,
+                                iconBg = if (isDarkTheme) Color(0xFF153447) else Color(0xFFEAF3F6),
+                                iconTint = if (isDarkTheme) Color(0xFF2DD4BF) else Color(0xFF0E7490),
                                 cardBg = cardBg,
                                 cardBorder = cardBorder,
                                 textPrimary = textPrimary,
                                 textSecondary = textSecondary,
                                 onClick = { viewModel.setTab(ScreenTab.HOTSPOT) },
-                                testTag = "stat_added_cards",
+                                testTag = "stat_remaining_cards",
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -783,12 +812,11 @@ private fun SummaryStatMiniCard(
     title: String,
     value: String,
     valueColor: Color,
-    valueFontSizeSp: Int = 14,
+    valueFontSizeSp: Int = 18,
     subtitle: String?,
     icon: ImageVector,
     iconBg: Color,
     iconTint: Color,
-    cornerAccentColor: Color,
     cardBg: Color,
     cardBorder: Color,
     textPrimary: Color,
@@ -801,73 +829,60 @@ private fun SummaryStatMiniCard(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
         color = cardBg,
-        shadowElevation = 3.dp,
+        shadowElevation = 2.dp,
         border = BorderStroke(1.dp, cardBorder),
         modifier = modifier.testTag(testTag)
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            // Subtle bottom-left corner wave accent matching screenshot
-            Canvas(modifier = Modifier.matchParentSize()) {
-                val path = Path().apply {
-                    moveTo(0f, size.height * 0.78f)
-                    quadraticTo(size.width * 0.10f, size.height * 0.94f, size.width * 0.25f, size.height)
-                    lineTo(0f, size.height)
-                    close()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = title,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = value,
+                    fontSize = valueFontSizeSp.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = valueColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        fontSize = 10.sp,
+                        color = textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-                drawPath(path = path, color = cornerAccentColor.copy(alpha = 0.85f))
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Surface(
+                shape = CircleShape,
+                color = iconBg,
+                modifier = Modifier.size(38.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(11.dp),
-                    color = iconBg,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = iconTint,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                }
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(1.dp)
-                ) {
-                    Text(
-                        text = title,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = title,
+                        tint = iconTint,
+                        modifier = Modifier.size(19.dp)
                     )
-                    Text(
-                        text = value,
-                        fontSize = valueFontSizeSp.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = valueColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (subtitle != null) {
-                        Text(
-                            text = subtitle,
-                            fontSize = 9.sp,
-                            color = textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                 }
             }
         }

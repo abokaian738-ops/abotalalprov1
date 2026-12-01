@@ -1006,39 +1006,79 @@ class TalalProViewModel(
     ) {
         viewModelScope.launch {
             isSyncingUserManager.value = true
-            var addedCount = 0
-            val generatedList = mutableListOf<GeneratedCardPrintItem>()
-            val rnd = Random()
-            val chars = "1234567890"
-            val batchNum = "B-${(1000 + rnd.nextInt(8999))}"
-            val safeLen = length.coerceIn(3, 18)
-            for (i in 1..count) {
-                val sb = StringBuilder()
-                val remaining = (safeLen - prefix.length).coerceAtLeast(1)
-                for (j in 1..remaining) {
-                    sb.append(chars[rnd.nextInt(chars.length)])
-                }
-                val uName = "$prefix$sb"
-                val res = repository.addUserManagerCard(router, uName, uName, profile, "Batch-$price")
-                if (res.isSuccess) {
-                    addedCount++
-                    generatedList.add(
-                        GeneratedCardPrintItem(
-                            username = uName,
-                            password = uName,
-                            profileName = profile,
-                            price = price,
-                            serial = "UM-${10000 + i}",
-                            paymentNumber = batchNum,
-                            posName = router.name
-                        )
+            try {
+                val safeCount = count.coerceIn(1, 500)
+                val safeLen = length.coerceIn(4, 18)
+                val safeProfile = profile.ifBlank { "default" }
+                val safePrice = price.ifBlank { "100 RY" }
+                val codes = generateRandomCardCodes(safeCount, "DIGITS", safeLen, prefix, false)
+                val rnd = Random()
+                val batchNum = "UM-${1000 + rnd.nextInt(8999)}"
+                val cardPairs = codes.map { it to it }
+
+                val (addedCount, errMsg) = repository.addBatchCardsToRouter(
+                    router = router,
+                    serverType = "USER_MANAGER",
+                    cards = cardPairs,
+                    profile = safeProfile,
+                    comment = "Batch:$batchNum"
+                )
+
+                val uid = repository.currentUserId.value
+                val tmpl = cardTemplates.value.firstOrNull() ?: CardTemplateEntity(templateName = "Default_Design")
+                val batch = CardBatchEntity(
+                    userId = uid,
+                    routerId = router.id,
+                    routerName = router.name,
+                    batchCode = batchNum,
+                    serverType = "USER_MANAGER",
+                    profileName = safeProfile,
+                    priceLabel = safePrice,
+                    charType = "DIGITS",
+                    codeLength = safeLen,
+                    prefix = prefix.trim(),
+                    excludeSimilar = false,
+                    cardsCount = codes.size,
+                    templateId = tmpl.id,
+                    templateName = tmpl.templateName.ifBlank { "Default_Design" },
+                    isDisabled = false,
+                    isSyncedToRouter = addedCount > 0
+                )
+                val items = codes.mapIndexed { i, code ->
+                    CardBatchItemEntity(
+                        userId = uid,
+                        username = code,
+                        password = code,
+                        profileName = safeProfile,
+                        price = safePrice,
+                        serial = String.format(Locale.US, "%s-%04d", batchNum, i + 1),
+                        paymentNumber = batchNum,
+                        posName = router.name
                     )
                 }
+                repository.saveCardBatchWithItems(batch, items)
+
+                lastGeneratedUmBatch.value = items.map {
+                    GeneratedCardPrintItem(
+                        username = it.username,
+                        password = it.password,
+                        profileName = it.profileName,
+                        price = it.price,
+                        serial = it.serial,
+                        paymentNumber = it.paymentNumber,
+                        posName = it.posName
+                    )
+                }
+
+                if (addedCount > 0) {
+                    snackbarMessage.value = "تم توليد وإضافة $addedCount كرت يوزرمانجر بنجاح ✓"
+                    repository.syncUserManager(router)
+                } else {
+                    snackbarMessage.value = "تم حفظ الدفعة محلياً ولكن تعذر الرفع لليوزرمانجر: ${errMsg ?: "تأكد من الاتصال والباقة"}"
+                }
+            } finally {
+                isSyncingUserManager.value = false
             }
-            lastGeneratedUmBatch.value = generatedList
-            snackbarMessage.value = "تم توليد وإضافة $addedCount كرت يوزرمانجر بنجاح"
-            syncUserManagerData(router)
-            isSyncingUserManager.value = false
         }
     }
 
@@ -1283,39 +1323,79 @@ class TalalProViewModel(
     ) {
         viewModelScope.launch {
             isSyncingHotspot.value = true
-            var addedCount = 0
-            val generatedList = mutableListOf<GeneratedCardPrintItem>()
-            val rnd = Random()
-            val chars = "1234567890"
-            val batchNum = "HS-${(1000 + rnd.nextInt(8999))}"
-            val safeLen = length.coerceIn(3, 18)
-            for (i in 1..count) {
-                val sb = StringBuilder()
-                val remaining = (safeLen - prefix.length).coerceAtLeast(1)
-                for (j in 1..remaining) {
-                    sb.append(chars[rnd.nextInt(chars.length)])
-                }
-                val uName = "$prefix$sb"
-                val res = repository.addHotspotUser(router, uName, uName, profile, "HotspotBatch", limitUptime, limitBytes)
-                if (res.isSuccess) {
-                    addedCount++
-                    generatedList.add(
-                        GeneratedCardPrintItem(
-                            username = uName,
-                            password = uName,
-                            profileName = profile,
-                            price = priceLabel.ifBlank { profile },
-                            serial = "HS-${10000 + i}",
-                            paymentNumber = batchNum,
-                            posName = router.name
-                        )
+            try {
+                val safeCount = count.coerceIn(1, 500)
+                val safeLen = length.coerceIn(4, 18)
+                val safeProfile = profile.ifBlank { "default" }
+                val safePrice = priceLabel.ifBlank { safeProfile }
+                val codes = generateRandomCardCodes(safeCount, "DIGITS", safeLen, prefix, false)
+                val rnd = Random()
+                val batchNum = "HS-${1000 + rnd.nextInt(8999)}"
+                val cardPairs = codes.map { it to it }
+
+                val (addedCount, errMsg) = repository.addBatchCardsToRouter(
+                    router = router,
+                    serverType = "HOTSPOT",
+                    cards = cardPairs,
+                    profile = safeProfile,
+                    comment = "HotspotBatch:$batchNum"
+                )
+
+                val uid = repository.currentUserId.value
+                val tmpl = cardTemplates.value.firstOrNull() ?: CardTemplateEntity(templateName = "Default_Design")
+                val batch = CardBatchEntity(
+                    userId = uid,
+                    routerId = router.id,
+                    routerName = router.name,
+                    batchCode = batchNum,
+                    serverType = "HOTSPOT",
+                    profileName = safeProfile,
+                    priceLabel = safePrice,
+                    charType = "DIGITS",
+                    codeLength = safeLen,
+                    prefix = prefix.trim(),
+                    excludeSimilar = false,
+                    cardsCount = codes.size,
+                    templateId = tmpl.id,
+                    templateName = tmpl.templateName.ifBlank { "Default_Design" },
+                    isDisabled = false,
+                    isSyncedToRouter = addedCount > 0
+                )
+                val items = codes.mapIndexed { i, code ->
+                    CardBatchItemEntity(
+                        userId = uid,
+                        username = code,
+                        password = code,
+                        profileName = safeProfile,
+                        price = safePrice,
+                        serial = String.format(Locale.US, "%s-%04d", batchNum, i + 1),
+                        paymentNumber = batchNum,
+                        posName = router.name
                     )
                 }
+                repository.saveCardBatchWithItems(batch, items)
+
+                lastGeneratedHotspotBatch.value = items.map {
+                    GeneratedCardPrintItem(
+                        username = it.username,
+                        password = it.password,
+                        profileName = it.profileName,
+                        price = it.price,
+                        serial = it.serial,
+                        paymentNumber = it.paymentNumber,
+                        posName = it.posName
+                    )
+                }
+
+                if (addedCount > 0) {
+                    snackbarMessage.value = "تم توليد وإضافة $addedCount كرت هوتسبوت بنجاح ✓"
+                    repository.syncHotspot(router)
+                } else {
+                    snackbarMessage.value = "تم حفظ الدفعة محلياً ولكن تعذر الرفع للهوتسبوت: ${errMsg ?: "تأكد من الاتصال والباقة"}"
+                }
+            } finally {
+                isSyncingHotspot.value = false
             }
-            lastGeneratedHotspotBatch.value = generatedList
-            snackbarMessage.value = "تم توليد وإضافة $addedCount كرت هوتسبوت بنجاح"
-            syncHotspotData(router)
-            isSyncingHotspot.value = false
         }
     }
 
@@ -3466,21 +3546,30 @@ class TalalProViewModel(
         targetServerType: String,
         targetProfile: String? = null
     ) {
-        val targetRouter = router ?: allRouters.value.firstOrNull { it.id == batch.routerId }
-            ?: allRouters.value.firstOrNull { it.isOnline } ?: allRouters.value.firstOrNull()
+        val targetRouter = router ?: selectedAddCardsRouter.value
+            ?: allRouters.value.firstOrNull { it.id == batch.routerId }
+            ?: allRouters.value.firstOrNull { it.isOnline }
+            ?: allRouters.value.firstOrNull()
         if (targetRouter == null) {
             snackbarMessage.value = "يرجى إضافة أو اختيار راوتر متصل لإضافة الكروت إلى السيرفر"
             return
         }
+        val enforcedServerType = batch.serverType.takeIf {
+            it.equals("HOTSPOT", ignoreCase = true) || it.equals("USER_MANAGER", ignoreCase = true)
+        } ?: targetServerType
         val effectiveProfile = targetProfile?.takeIf { it.isNotBlank() } ?: batch.profileName.ifBlank { "default" }
         viewModelScope.launch {
             isProcessingBatch.value = true
             try {
                 val items = repository.getBatchItemsSync(batch.id)
+                if (items.isEmpty()) {
+                    snackbarMessage.value = "لا توجد كروت محفوظة داخل الدفعة [${batch.batchCode}] للرفع"
+                    return@launch
+                }
                 val pairs = items.map { it.username to it.password }
                 val (added, err) = repository.addBatchCardsToRouter(
                     router = targetRouter,
-                    serverType = targetServerType,
+                    serverType = enforcedServerType,
                     cards = pairs,
                     profile = effectiveProfile,
                     comment = "Batch:${batch.batchCode}"
@@ -3490,7 +3579,7 @@ class TalalProViewModel(
                         batch.copy(
                             routerId = targetRouter.id,
                             routerName = targetRouter.name,
-                            serverType = targetServerType,
+                            serverType = enforcedServerType,
                             profileName = effectiveProfile,
                             isSyncedToRouter = true
                         )
@@ -3498,16 +3587,16 @@ class TalalProViewModel(
                     if (effectiveProfile != batch.profileName) {
                         repository.updateBatchItemsProfile(batch.id, effectiveProfile)
                     }
-                    if (targetServerType.equals("USER_MANAGER", ignoreCase = true)) {
+                    if (enforcedServerType.equals("USER_MANAGER", ignoreCase = true)) {
                         repository.syncUserManager(targetRouter)
                     } else {
                         repository.syncHotspot(targetRouter)
                     }
                     pendingBatchForPushChoice.value = null
-                    val srvAr = if (targetServerType == "USER_MANAGER") "اليوزرمانجر" else "الهوتسبوت"
+                    val srvAr = if (enforcedServerType.equals("USER_MANAGER", ignoreCase = true)) "اليوزرمانجر" else "الهوتسبوت"
                     snackbarMessage.value = "تم إضافة $added كرت إلى سيرفر $srvAr [${targetRouter.name}] ✓"
                 } else {
-                    snackbarMessage.value = "تعذر إضافة الكروت للسيرفر: ${err ?: "تأكد من الاتصال والصلاحيات"}"
+                    snackbarMessage.value = "تعذر إضافة الكروت للسيرفر: ${err ?: "تأكد من الاتصال والباقة والصلاحيات"}"
                 }
             } finally {
                 isProcessingBatch.value = false
