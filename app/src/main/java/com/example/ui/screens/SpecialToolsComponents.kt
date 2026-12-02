@@ -71,7 +71,9 @@ enum class ToolPageRoute(
     DHCP_CLIENT("عميل المزود (DHCP Client)", "حالة المزود وتجديد الـ IP الخارجي", Color(0xFF7C3AED)),
     DNS_SETTINGS("إعدادات خادم DNS", "ضبط خوادم DNS وتفريغ الكاش", Color(0xFF0284C7)),
     IP_POOLS("مجموعات العناوين (IP Pool)", "إنشاء وإدارة نطاقات توزيع IP", Color(0xFF64748B)),
-    ARP_TABLE("جدول العناوين الفيزيائية (ARP)", "ربط IP بـ MAC وتنظيف الجدول", SysBrightBlue)
+    ARP_TABLE("جدول العناوين الفيزيائية (ARP)", "ربط IP بـ MAC وتنظيف الجدول", SysBrightBlue),
+    UM_MANAGER_PRO("تثبيت وإعداد اليوزرمانجر الشامل", "فحص، تنصيب، تهيئة RADIUS، وإدارة قاعدة البيانات v6/v7", Color(0xFF0F766E)),
+    SCRIPTS_MANAGER("مدير السكربتات والمهام (Scripts)", "عرض الوظائف، تشغيل، إضافة، تعديل، وحذف السكربتات والجدولة", Color(0xFF7C3AED))
 }
 
 @Composable
@@ -287,6 +289,16 @@ fun formatBytesReadable(bytesStr: String?): String {
         bytes >= 1024L * 1024L -> String.format("%.2f MB", bytes / (1024.0 * 1024.0))
         bytes >= 1024L -> String.format("%.1f KB", bytes / 1024.0)
         else -> "$bytes B"
+    }
+}
+
+fun formatBpsReadable(bps: Long): String {
+    val safe = bps.coerceAtLeast(0L)
+    return when {
+        safe >= 1_000_000_000L -> String.format(java.util.Locale.ENGLISH, "%.2f Gbps", safe / 1_000_000_000.0)
+        safe >= 1_000_000L -> String.format(java.util.Locale.ENGLISH, "%.2f Mbps", safe / 1_000_000.0)
+        safe >= 1_000L -> String.format(java.util.Locale.ENGLISH, "%.1f Kbps", safe / 1_000.0)
+        else -> "$safe bps"
     }
 }
 

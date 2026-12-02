@@ -161,8 +161,11 @@ class MikroTikApiClient(
 
             // 2. Active Hotspot
             val hotspotRes = executeCommand(inStream, outStream, listOf("/ip/hotspot/active/print"))
-            // 3. Active PPPoE
-            val pppoeRes = executeCommand(inStream, outStream, listOf("/interface/pppoe-server/print"))
+            // 3. Active PPPoE (works reliably across v6 & v7)
+            val pppActiveRes = executeCommand(inStream, outStream, listOf("/ppp/active/print"))
+            val pppoeSrvRes = if (pppActiveRes.results.isEmpty()) {
+                executeCommand(inStream, outStream, listOf("/interface/pppoe-server/print"))
+            } else MikroTikResponse(isSuccess = true)
 
             // 4. IP Cloud Status
             val cloudRes = executeCommand(inStream, outStream, listOf("/ip/cloud/print"))
@@ -197,7 +200,7 @@ class MikroTikApiClient(
                 version = version,
                 boardName = boardName,
                 activeHotspotUsers = hotspotRes.results.size,
-                activePppoeUsers = pppoeRes.results.size,
+                activePppoeUsers = maxOf(pppActiveRes.results.size, pppoeSrvRes.results.size),
                 cloudDdnsName = cloudDdns,
                 cloudStatus = cloudStatus,
                 temperature = temperatureFormatted
@@ -265,6 +268,17 @@ class MikroTikApiClient(
 
     // ================= USER MANAGER (v6 & v7) =================
 
+    private fun resolveV6Customer(inStream: InputStream, outStream: OutputStream): String {
+        val custRes = executeCommand(inStream, outStream, listOf("/tool/user-manager/customer/print"))
+        val matched = custRes.results.firstOrNull { row ->
+            val loginName = row["login"] ?: row["username"] ?: ""
+            loginName.equals(username, ignoreCase = true)
+        } ?: custRes.results.firstOrNull()
+        return matched?.get("login")
+            ?: matched?.get("username")
+            ?: username.ifBlank { "admin" }
+    }
+
     suspend fun getUserManagerUsers(): List<Map<String, String>> = withContext(Dispatchers.IO) {
         var socket: Socket? = null
         try {
@@ -273,17 +287,71 @@ class MikroTikApiClient(
             val outStream = DataOutputStream(socket.getOutputStream())
             if (!performLogin(inStream, outStream).isSuccess) return@withContext emptyList()
 
-            var res = executeCommand(inStream, outStream, listOf("/tool/user-manager/user/print"))
-            if (!res.isSuccess || res.results.isEmpty()) {
-                res = executeCommand(inStream, outStream, listOf("/user-manager/user/print"))
+            val resV6 = executeCommand(inStream, outStream, listOf("/tool/user-manager/user/print"))
+            if (resV6.isSuccess && resV6.results.isNotEmpty()) {
+                return@withContext resV6.results
             }
-            res.results
+
+            val resV7 = executeCommand(inStream, outStream, listOf("/user-manager/user/print"))
+            if (!resV7.isSuccess) return@withContext resV6.results
+
+            // Enrich v7 users with active user-profile & cumulative session usage
+            val v7UserProfiles = executeCommand(inStream, outStream, listOf("/user-manager/user-profile/print")).results
+            val v7Sessions = executeCommand(inStream, outStream, listOf("/user-manager/session/print")).results
+
+            val activeProfileByUser = mutableMapOf<String, String>()
+            for (up in v7UserProfiles) {
+                val u = up["user"]?.trim() ?: continue
+                val p = up["profile"]?.trim() ?: continue
+                val st = up["state"]?.trim() ?: ""
+                if (st != "used" && (!activeProfileByUser.containsKey(u) || st == "running-active")) {
+                    activeProfileByUser[u] = p
+                }
+            }
+
+            val downByUser = mutableMapOf<String, Long>()
+            val upByUser = mutableMapOf<String, Long>()
+            val uptimeSecByUser = mutableMapOf<String, Long>()
+            for (s in v7Sessions) {
+                val u = (s["user"] ?: s["username"] ?: "").trim()
+                if (u.isBlank()) continue
+                downByUser[u] = (downByUser[u] ?: 0L) + (parseMikrotikBytes(s["download"]) ?: 0L)
+                upByUser[u] = (upByUser[u] ?: 0L) + (parseMikrotikBytes(s["upload"]) ?: 0L)
+                uptimeSecByUser[u] = (uptimeSecByUser[u] ?: 0L) + (parseMikrotikDurationToSeconds(s["uptime"]) ?: 0L)
+            }
+
+            resV7.results.map { row ->
+                val uName = (row["name"] ?: row["username"] ?: "").trim()
+                val enriched = row.toMutableMap()
+                val resolvedProf = activeProfileByUser[uName] ?: row["group"]?.takeIf { it.isNotBlank() } ?: "default"
+                enriched["actual-profile"] = resolvedProf
+                val d = downByUser[uName] ?: 0L
+                val u = upByUser[uName] ?: 0L
+                val sec = uptimeSecByUser[uName] ?: 0L
+                if (!enriched.containsKey("download-used")) {
+                    enriched["download-used"] = formatBytesQuick(d)
+                }
+                if (!enriched.containsKey("upload-used")) {
+                    enriched["upload-used"] = formatBytesQuick(u)
+                }
+                if (enriched["uptime"].isNullOrBlank() && sec > 0L) {
+                    enriched["uptime"] = "${sec}s"
+                }
+                enriched
+            }
         } catch (e: Exception) {
             Log.e(tag, "Failed to get user-manager users", e)
             emptyList()
         } finally {
             try { socket?.close() } catch (_: Exception) {}
         }
+    }
+
+    private fun formatBytesQuick(bytes: Long): String = when {
+        bytes >= 1024L * 1024L * 1024L -> String.format(Locale.US, "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0))
+        bytes >= 1024L * 1024L -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+        bytes >= 1024L -> String.format(Locale.US, "%.1f KB", bytes / 1024.0)
+        else -> "$bytes B"
     }
 
     suspend fun addUserManagerUser(
@@ -300,31 +368,44 @@ class MikroTikApiClient(
             val login = performLogin(inStream, outStream)
             if (!login.isSuccess) return@withContext login
 
-            val wordsV6 = mutableListOf(
-                "/tool/user-manager/user/add",
-                "=customer=admin",
-                "=username=$username",
-                "=password=$passwordVal"
-            )
-            if (profile.isNotBlank() && profile != "default") {
-                wordsV6.add("=actual-profile=$profile")
+            val v6Check = executeCommand(inStream, outStream, listOf("/tool/user-manager/customer/print"))
+            if (v6Check.isSuccess) {
+                val cust = resolveV6Customer(inStream, outStream)
+                val wordsV6 = mutableListOf(
+                    "/tool/user-manager/user/add",
+                    "=customer=$cust",
+                    "=username=$username",
+                    "=password=$passwordVal"
+                )
+                if (comment.isNotBlank()) wordsV6.add("=comment=$comment")
+                val resV6 = executeCommand(inStream, outStream, wordsV6)
+                if (resV6.isSuccess) {
+                    if (profile.isNotBlank() && profile != "default") {
+                        val target = resV6.returnedId?.takeIf { it.isNotBlank() } ?: username
+                        executeCommand(
+                            inStream,
+                            outStream,
+                            listOf("/tool/user-manager/user/create-and-activate-profile", "=numbers=$target", "=profile=$profile", "=customer=$cust")
+                        )
+                    }
+                    return@withContext resV6
+                }
             }
-            if (comment.isNotBlank()) wordsV6.add("=comment=$comment")
-
-            val resV6 = executeCommand(inStream, outStream, wordsV6)
-            if (resV6.isSuccess) return@withContext resV6
 
             val wordsV7 = mutableListOf(
                 "/user-manager/user/add",
                 "=name=$username",
                 "=password=$passwordVal"
             )
-            if (profile.isNotBlank() && profile != "default") {
-                wordsV7.add("=group=$profile")
-            }
             if (comment.isNotBlank()) wordsV7.add("=comment=$comment")
-
-            executeCommand(inStream, outStream, wordsV7)
+            val resV7 = executeCommand(inStream, outStream, wordsV7)
+            if (resV7.isSuccess && profile.isNotBlank() && profile != "default") {
+                val upRes = executeCommand(inStream, outStream, listOf("/user-manager/user-profile/add", "=user=$username", "=profile=$profile"))
+                if (!upRes.isSuccess) {
+                    executeCommand(inStream, outStream, listOf("/user-manager/user/set", "=.id=${resV7.returnedId ?: username}", "=group=$profile"))
+                }
+            }
+            resV7
         } catch (e: Exception) {
             MikroTikResponse(isSuccess = false, errorMessage = e.localizedMessage)
         } finally {
@@ -500,6 +581,7 @@ class MikroTikApiClient(
             val login = performLogin(inStream, outStream)
             if (!login.isSuccess) return@withContext 0 to login
 
+            val v6Cust = resolveV6Customer(inStream, outStream)
             var updated = 0
             for ((id, username) in items) {
                 var ok = false
@@ -507,7 +589,7 @@ class MikroTikApiClient(
                     val actV6 = executeCommand(
                         inStream,
                         outStream,
-                        listOf("/tool/user-manager/user/create-and-activate-profile", "=customer=admin", "=profile=$newProfile", "=numbers=$id")
+                        listOf("/tool/user-manager/user/create-and-activate-profile", "=customer=$v6Cust", "=profile=$newProfile", "=numbers=$id")
                     )
                     if (actV6.isSuccess) ok = true
                 }
@@ -650,6 +732,7 @@ class MikroTikApiClient(
             val login = performLogin(inStream, outStream)
             if (!login.isSuccess) return@withContext 0 to login
 
+            val v6Cust = resolveV6Customer(inStream, outStream)
             var count = 0
             for (id in identifiers) {
                 if (resetCounters) {
@@ -660,7 +743,7 @@ class MikroTikApiClient(
                     executeCommand(
                         inStream,
                         outStream,
-                        listOf("/tool/user-manager/user/create-and-activate-profile", "=customer=admin", "=profile=$activateProfile", "=numbers=$id")
+                        listOf("/tool/user-manager/user/create-and-activate-profile", "=customer=$v6Cust", "=profile=$activateProfile", "=numbers=$id")
                     )
                 }
                 val wordsV6 = mutableListOf("/tool/user-manager/user/set", "=.id=$id", "=disabled=no")
@@ -724,9 +807,10 @@ class MikroTikApiClient(
 
             val v6Probe = executeCommand(inStream, outStream, listOf("/tool/user-manager/profile/print"))
             if (v6Probe.isSuccess) {
+                val owner = resolveV6Customer(inStream, outStream)
                 val wordsV6 = mutableListOf(
                     "/tool/user-manager/profile/add",
-                    "=owner=admin",
+                    "=owner=$owner",
                     "=name=${name.trim()}",
                     "=name-for-users=${name.trim()}",
                     "=validity=${validity.ifBlank { "30d" }}",
@@ -1474,6 +1558,205 @@ class MikroTikApiClient(
             executeCommand(inStream, outStream, words)
         } catch (e: Exception) {
             MikroTikResponse(isSuccess = false, errorMessage = e.localizedMessage)
+        } finally {
+            try { socket?.close() } catch (_: Exception) {}
+        }
+    }
+
+    private fun buildHotspotIdLookup(inStream: InputStream, outStream: OutputStream): Map<String, String> {
+        val rows = executeCommand(inStream, outStream, listOf("/ip/hotspot/user/print")).results
+        val map = mutableMapOf<String, String>()
+        for (r in rows) {
+            val id = r[".id"] ?: continue
+            map[id] = id
+            r["name"]?.trim()?.let { if (it.isNotBlank()) map[it] = id }
+        }
+        return map
+    }
+
+    suspend fun batchRemoveHotspotUsers(identifiers: List<String>): Pair<Int, MikroTikResponse> = withContext(Dispatchers.IO) {
+        if (identifiers.isEmpty()) return@withContext 0 to MikroTikResponse(isSuccess = true)
+        var socket: Socket? = null
+        try {
+            socket = createSocket()
+            val inStream = DataInputStream(socket.getInputStream())
+            val outStream = DataOutputStream(socket.getOutputStream())
+            val login = performLogin(inStream, outStream)
+            if (!login.isSuccess) return@withContext 0 to login
+
+            val lookup = buildHotspotIdLookup(inStream, outStream)
+            var count = 0
+            for (raw in identifiers) {
+                val id = lookup[raw.trim()] ?: raw.trim()
+                if (id.isBlank()) continue
+                val res = executeCommand(inStream, outStream, listOf("/ip/hotspot/user/remove", "=.id=$id"))
+                if (res.isSuccess) count++
+            }
+            count to MikroTikResponse(isSuccess = count > 0, errorMessage = if (count == 0) "تعذر حذف الكروت المحددة من الهوتسبوت" else null)
+        } catch (e: Exception) {
+            0 to MikroTikResponse(isSuccess = false, errorMessage = e.localizedMessage)
+        } finally {
+            try { socket?.close() } catch (_: Exception) {}
+        }
+    }
+
+    suspend fun batchToggleHotspotUsers(identifiers: List<String>, enable: Boolean): Pair<Int, MikroTikResponse> = withContext(Dispatchers.IO) {
+        if (identifiers.isEmpty()) return@withContext 0 to MikroTikResponse(isSuccess = true)
+        var socket: Socket? = null
+        try {
+            socket = createSocket()
+            val inStream = DataInputStream(socket.getInputStream())
+            val outStream = DataOutputStream(socket.getOutputStream())
+            val login = performLogin(inStream, outStream)
+            if (!login.isSuccess) return@withContext 0 to login
+
+            val lookup = buildHotspotIdLookup(inStream, outStream)
+            val disVal = if (enable) "no" else "yes"
+            var count = 0
+            for (raw in identifiers) {
+                val id = lookup[raw.trim()] ?: raw.trim()
+                if (id.isBlank()) continue
+                val res = executeCommand(inStream, outStream, listOf("/ip/hotspot/user/set", "=.id=$id", "=disabled=$disVal"))
+                if (res.isSuccess) count++
+            }
+            count to MikroTikResponse(isSuccess = count > 0, errorMessage = if (count == 0) "تعذر تحديث حالة الكروت" else null)
+        } catch (e: Exception) {
+            0 to MikroTikResponse(isSuccess = false, errorMessage = e.localizedMessage)
+        } finally {
+            try { socket?.close() } catch (_: Exception) {}
+        }
+    }
+
+    suspend fun batchChangeHotspotUsersProfile(identifiers: List<String>, newProfile: String): Pair<Int, MikroTikResponse> = withContext(Dispatchers.IO) {
+        if (identifiers.isEmpty() || newProfile.isBlank()) return@withContext 0 to MikroTikResponse(isSuccess = false, errorMessage = "يرجى اختيار البروفايل")
+        var socket: Socket? = null
+        try {
+            socket = createSocket()
+            val inStream = DataInputStream(socket.getInputStream())
+            val outStream = DataOutputStream(socket.getOutputStream())
+            val login = performLogin(inStream, outStream)
+            if (!login.isSuccess) return@withContext 0 to login
+
+            val lookup = buildHotspotIdLookup(inStream, outStream)
+            var count = 0
+            var lastErr: String? = null
+            for (raw in identifiers) {
+                val id = lookup[raw.trim()] ?: raw.trim()
+                if (id.isBlank()) continue
+                val res = executeCommand(inStream, outStream, listOf("/ip/hotspot/user/set", "=.id=$id", "=profile=${newProfile.trim()}"))
+                if (res.isSuccess) count++ else lastErr = res.errorMessage
+            }
+            count to MikroTikResponse(isSuccess = count > 0, errorMessage = if (count == 0) (lastErr ?: "تعذر تغيير بروفايل الكروت") else null)
+        } catch (e: Exception) {
+            0 to MikroTikResponse(isSuccess = false, errorMessage = e.localizedMessage)
+        } finally {
+            try { socket?.close() } catch (_: Exception) {}
+        }
+    }
+
+    suspend fun batchUpdateHotspotUsersLimits(
+        identifiers: List<String>,
+        limitUptime: String?,
+        limitBytesTotal: String?,
+        resetCounters: Boolean
+    ): Pair<Int, MikroTikResponse> = withContext(Dispatchers.IO) {
+        if (identifiers.isEmpty()) return@withContext 0 to MikroTikResponse(isSuccess = true)
+        var socket: Socket? = null
+        try {
+            socket = createSocket()
+            val inStream = DataInputStream(socket.getInputStream())
+            val outStream = DataOutputStream(socket.getOutputStream())
+            val login = performLogin(inStream, outStream)
+            if (!login.isSuccess) return@withContext 0 to login
+
+            val lookup = buildHotspotIdLookup(inStream, outStream)
+            var count = 0
+            var lastErr: String? = null
+            for (raw in identifiers) {
+                val id = lookup[raw.trim()] ?: raw.trim()
+                if (id.isBlank()) continue
+                if (resetCounters) {
+                    executeCommand(inStream, outStream, listOf("/ip/hotspot/user/reset-counters", "=.id=$id"))
+                }
+                val words = mutableListOf("/ip/hotspot/user/set", "=.id=$id")
+                if (limitUptime != null) {
+                    words.add("=limit-uptime=${limitUptime.trim()}")
+                }
+                if (limitBytesTotal != null) {
+                    words.add("=limit-bytes-total=${limitBytesTotal.trim()}")
+                }
+                val res = if (words.size > 2) {
+                    executeCommand(inStream, outStream, words)
+                } else {
+                    MikroTikResponse(isSuccess = true)
+                }
+                if (res.isSuccess) count++ else lastErr = res.errorMessage
+            }
+            count to MikroTikResponse(isSuccess = count > 0, errorMessage = if (count == 0) (lastErr ?: "تعذر تعديل حدود الاستهلاك") else null)
+        } catch (e: Exception) {
+            0 to MikroTikResponse(isSuccess = false, errorMessage = e.localizedMessage)
+        } finally {
+            try { socket?.close() } catch (_: Exception) {}
+        }
+    }
+
+    suspend fun batchResetHotspotCounters(identifiers: List<String>): Pair<Int, MikroTikResponse> = withContext(Dispatchers.IO) {
+        if (identifiers.isEmpty()) return@withContext 0 to MikroTikResponse(isSuccess = true)
+        var socket: Socket? = null
+        try {
+            socket = createSocket()
+            val inStream = DataInputStream(socket.getInputStream())
+            val outStream = DataOutputStream(socket.getOutputStream())
+            val login = performLogin(inStream, outStream)
+            if (!login.isSuccess) return@withContext 0 to login
+
+            val lookup = buildHotspotIdLookup(inStream, outStream)
+            var count = 0
+            for (raw in identifiers) {
+                val id = lookup[raw.trim()] ?: raw.trim()
+                if (id.isBlank()) continue
+                val res = executeCommand(inStream, outStream, listOf("/ip/hotspot/user/reset-counters", "=.id=$id"))
+                if (res.isSuccess) count++
+            }
+            count to MikroTikResponse(isSuccess = count > 0, errorMessage = if (count == 0) "تعذر تصفير العدادات" else null)
+        } catch (e: Exception) {
+            0 to MikroTikResponse(isSuccess = false, errorMessage = e.localizedMessage)
+        } finally {
+            try { socket?.close() } catch (_: Exception) {}
+        }
+    }
+
+    suspend fun batchRenewHotspotUsers(
+        identifiers: List<String>,
+        newProfile: String,
+        limitUptime: String?,
+        limitBytesTotal: String?
+    ): Pair<Int, MikroTikResponse> = withContext(Dispatchers.IO) {
+        if (identifiers.isEmpty()) return@withContext 0 to MikroTikResponse(isSuccess = true)
+        var socket: Socket? = null
+        try {
+            socket = createSocket()
+            val inStream = DataInputStream(socket.getInputStream())
+            val outStream = DataOutputStream(socket.getOutputStream())
+            val login = performLogin(inStream, outStream)
+            if (!login.isSuccess) return@withContext 0 to login
+
+            val lookup = buildHotspotIdLookup(inStream, outStream)
+            var count = 0
+            for (raw in identifiers) {
+                val id = lookup[raw.trim()] ?: raw.trim()
+                if (id.isBlank()) continue
+                executeCommand(inStream, outStream, listOf("/ip/hotspot/user/reset-counters", "=.id=$id"))
+                val words = mutableListOf("/ip/hotspot/user/set", "=.id=$id", "=disabled=no")
+                if (newProfile.isNotBlank()) words.add("=profile=${newProfile.trim()}")
+                if (!limitUptime.isNullOrBlank()) words.add("=limit-uptime=${limitUptime.trim()}")
+                if (!limitBytesTotal.isNullOrBlank()) words.add("=limit-bytes-total=${limitBytesTotal.trim()}")
+                val res = executeCommand(inStream, outStream, words)
+                if (res.isSuccess) count++
+            }
+            count to MikroTikResponse(isSuccess = count > 0, errorMessage = if (count == 0) "تعذر تجديد الكروت المحددة" else null)
+        } catch (e: Exception) {
+            0 to MikroTikResponse(isSuccess = false, errorMessage = e.localizedMessage)
         } finally {
             try { socket?.close() } catch (_: Exception) {}
         }
@@ -2827,7 +3110,7 @@ class MikroTikApiClient(
             val login = performLogin(inStream, outStream)
             if (!login.isSuccess) return@withContext emptyList()
 
-            val res = executeCommand(inStream, outStream, listOf("/interface/vlan/print", "detail"))
+            val res = executeCommand(inStream, outStream, listOf("/interface/vlan/print"))
             for (r in res.results) {
                 vlans.add(
                     MikrotikVlan(
@@ -3236,7 +3519,14 @@ class MikroTikApiClient(
                 pathSegments.addAll(tok.trimStart('/').split('/').filter { it.isNotBlank() })
             } else if (readingPath && !tok.contains("=") && !tok.startsWith("?")) {
                 pathSegments.add(tok)
-                if (tok in setOf("print", "add", "set", "remove", "enable", "disable", "monitor", "reset-counters", "reboot", "shutdown", "ping", "fetch", "torch", "force-update", "save", "export")) {
+                if (tok in setOf(
+                        "print", "add", "set", "remove", "enable", "disable", "monitor",
+                        "monitor-traffic", "reset-counters", "reboot", "shutdown", "ping",
+                        "fetch", "torch", "force-update", "save", "export", "run",
+                        "upgrade", "clear", "rebuild", "load", "renew", "make-static",
+                        "check-for-updates", "bandwidth-test", "create-and-activate-profile"
+                    )
+                ) {
                     readingPath = false
                 }
             } else {
@@ -3251,7 +3541,7 @@ class MikroTikApiClient(
                     } else {
                         apiWords.add("=$key=$value")
                     }
-                } else {
+                } else if (tok !in setOf("stats", "detail")) {
                     apiWords.add("=$tok=")
                 }
             }
@@ -3259,7 +3549,12 @@ class MikroTikApiClient(
 
         val commandPath = "/" + pathSegments.joinToString("/")
         val finalWords = listOf(commandPath) + apiWords
-        runRouterCommand(finalWords)
+        val res = runRouterCommand(finalWords)
+        if (!res.isSuccess && apiWords.contains("=stats=")) {
+            runRouterCommand(listOf(commandPath) + apiWords.filterNot { it == "=stats=" })
+        } else {
+            res
+        }
     }
 
     private fun tokenizeCommandLine(input: String): List<String> {
@@ -3455,21 +3750,43 @@ class MikroTikApiClient(
             if (!performLogin(inStream, outStream).isSuccess) return@withContext generated
 
             val prefix = (1000..9999).random().toString()
+            val isUm = systemType.equals("USER_MANAGER", ignoreCase = true)
+            val umUseV7 = if (isUm) {
+                val v6Probe = executeCommand(inStream, outStream, listOf("/tool/user-manager/customer/print"))
+                !v6Probe.isSuccess
+            } else false
+            val v6Cust = if (isUm && !umUseV7) resolveV6Customer(inStream, outStream) else "admin"
 
             for (i in 1..safeCount) {
                 val cardUser = "$prefix${(100000..999999).random()}"
                 val cardPass = (1000..9999).random().toString()
 
-                val res = if (systemType.equals("USER_MANAGER", ignoreCase = true)) {
+                val res = if (isUm && !umUseV7) {
                     val words = mutableListOf(
                         "/tool/user-manager/user/add",
                         "=username=$cardUser",
                         "=password=$cardPass",
-                        "=customer=admin",
+                        "=customer=$v6Cust",
                         "=comment=AbotalalCardsBot"
                     )
-                    if (profile.isNotBlank()) words.add("=profile=$profile")
-                    executeCommand(inStream, outStream, words)
+                    val rV6 = executeCommand(inStream, outStream, words)
+                    if (rV6.isSuccess && profile.isNotBlank() && !profile.equals("default", ignoreCase = true)) {
+                        val target = rV6.returnedId?.takeIf { it.isNotBlank() } ?: cardUser
+                        executeCommand(inStream, outStream, listOf("/tool/user-manager/user/create-and-activate-profile", "=numbers=$target", "=profile=$profile", "=customer=$v6Cust"))
+                    }
+                    rV6
+                } else if (isUm) {
+                    val words = mutableListOf(
+                        "/user-manager/user/add",
+                        "=name=$cardUser",
+                        "=password=$cardPass",
+                        "=comment=AbotalalCardsBot"
+                    )
+                    val rV7 = executeCommand(inStream, outStream, words)
+                    if (rV7.isSuccess && profile.isNotBlank() && !profile.equals("default", ignoreCase = true)) {
+                        executeCommand(inStream, outStream, listOf("/user-manager/user-profile/add", "=user=$cardUser", "=profile=$profile"))
+                    }
+                    rV7
                 } else {
                     val words = mutableListOf(
                         "/ip/hotspot/user/add",
@@ -3501,10 +3818,15 @@ class MikroTikApiClient(
         val disabledVal = if (enable) "no" else "yes"
 
         if (systemType.equals("USER_MANAGER", ignoreCase = true)) {
-            val find = runRouterCommand(listOf("/tool/user-manager/user/print", "?username=$cleanName"))
-            val id = find.results.firstOrNull()?.get(".id")
-            if (id != null) {
-                runRouterCommand(listOf("/tool/user-manager/user/set", "=.id=$id", "=disabled=$disabledVal"))
+            val findV6 = runRouterCommand(listOf("/tool/user-manager/user/print", "?username=$cleanName"))
+            val idV6 = findV6.results.firstOrNull()?.get(".id")
+            if (findV6.isSuccess && idV6 != null) {
+                return@withContext runRouterCommand(listOf("/tool/user-manager/user/set", "=.id=$idV6", "=disabled=$disabledVal"))
+            }
+            val findV7 = runRouterCommand(listOf("/user-manager/user/print", "?name=$cleanName"))
+            val idV7 = findV7.results.firstOrNull()?.get(".id")
+            if (idV7 != null) {
+                runRouterCommand(listOf("/user-manager/user/set", "=.id=$idV7", "=disabled=$disabledVal"))
             } else {
                 MikroTikResponse(isSuccess = false, errorMessage = "لم يتم العثور على الكرت في اليوزر مانجر")
             }
@@ -3522,10 +3844,15 @@ class MikroTikApiClient(
     suspend fun deleteCard(systemType: String, cardName: String): MikroTikResponse = withContext(Dispatchers.IO) {
         val cleanName = cardName.trim()
         if (systemType.equals("USER_MANAGER", ignoreCase = true)) {
-            val find = runRouterCommand(listOf("/tool/user-manager/user/print", "?username=$cleanName"))
-            val id = find.results.firstOrNull()?.get(".id")
-            if (id != null) {
-                runRouterCommand(listOf("/tool/user-manager/user/remove", "=.id=$id"))
+            val findV6 = runRouterCommand(listOf("/tool/user-manager/user/print", "?username=$cleanName"))
+            val idV6 = findV6.results.firstOrNull()?.get(".id")
+            if (findV6.isSuccess && idV6 != null) {
+                return@withContext runRouterCommand(listOf("/tool/user-manager/user/remove", "=.id=$idV6"))
+            }
+            val findV7 = runRouterCommand(listOf("/user-manager/user/print", "?name=$cleanName"))
+            val idV7 = findV7.results.firstOrNull()?.get(".id")
+            if (idV7 != null) {
+                runRouterCommand(listOf("/user-manager/user/remove", "=.id=$idV7"))
             } else {
                 MikroTikResponse(isSuccess = false, errorMessage = "لم يتم العثور على الكرت")
             }
@@ -3581,8 +3908,14 @@ class MikroTikApiClient(
         val scriptName = "AbotalalCardsAutonomousBot"
         val schedulerName = "AbotalalCardsBotScheduler"
 
-        runRouterCommand(listOf("/system/script/remove", "=[find name=$scriptName]"))
-        runRouterCommand(listOf("/system/scheduler/remove", "=[find name=$schedulerName]"))
+        val existingScripts = runRouterCommand(listOf("/system/script/print", "?name=$scriptName"))
+        for (row in existingScripts.results) {
+            row[".id"]?.let { id -> runRouterCommand(listOf("/system/script/remove", "=.id=$id")) }
+        }
+        val existingScheds = runRouterCommand(listOf("/system/scheduler/print", "?name=$schedulerName"))
+        for (row in existingScheds.results) {
+            row[".id"]?.let { id -> runRouterCommand(listOf("/system/scheduler/remove", "=.id=$id")) }
+        }
 
         val addScriptRes = runRouterCommand(
             listOf(
@@ -3609,7 +3942,8 @@ class MikroTikApiClient(
             )
         )
 
-        runRouterCommand(listOf("/system/script/run", "=number=$scriptName"))
+        val scriptId = addScriptRes.returnedId?.takeIf { it.isNotBlank() } ?: scriptName
+        runRouterCommand(listOf("/system/script/run", "=.id=$scriptId"))
 
         addSchedRes
     }
@@ -3617,8 +3951,16 @@ class MikroTikApiClient(
     suspend fun uninstallOnRouterTelegramScript(): MikroTikResponse = withContext(Dispatchers.IO) {
         val scriptName = "AbotalalCardsAutonomousBot"
         val schedulerName = "AbotalalCardsBotScheduler"
-        runRouterCommand(listOf("/system/scheduler/remove", "=[find name=$schedulerName]"))
-        runRouterCommand(listOf("/system/script/remove", "=[find name=$scriptName]"))
+        val scheds = runRouterCommand(listOf("/system/scheduler/print", "?name=$schedulerName"))
+        for (row in scheds.results) {
+            row[".id"]?.let { id -> runRouterCommand(listOf("/system/scheduler/remove", "=.id=$id")) }
+        }
+        val scripts = runRouterCommand(listOf("/system/script/print", "?name=$scriptName"))
+        var lastRes = MikroTikResponse(isSuccess = true)
+        for (row in scripts.results) {
+            row[".id"]?.let { id -> lastRes = runRouterCommand(listOf("/system/script/remove", "=.id=$id")) }
+        }
+        lastRes
     }
 
     suspend fun getRouterPorts(): List<NetworkPortEntity> = withContext(Dispatchers.IO) {
@@ -3629,7 +3971,7 @@ class MikroTikApiClient(
             val outStream = DataOutputStream(socket.getOutputStream())
             if (!performLogin(inStream, outStream).isSuccess) return@withContext emptyList()
 
-            val ifRes = executeCommand(inStream, outStream, listOf("/interface/print", "=stats="))
+            val ifRes = executeCommand(inStream, outStream, listOf("/interface/print"))
             val ethRes = executeCommand(inStream, outStream, listOf("/interface/ethernet/print"))
             val queueRes = executeCommand(inStream, outStream, listOf("/queue/simple/print"))
 
@@ -3715,10 +4057,12 @@ class MikroTikApiClient(
     }
 
     suspend fun setPortSpeedLimit(interfaceName: String, maxLimit: String): MikroTikResponse = withContext(Dispatchers.IO) {
+        val existing = runRouterCommand(listOf("/queue/simple/print", "?name=Limit-$interfaceName"))
         if (maxLimit.isBlank() || maxLimit == "مفتوح") {
-            runRouterCommand(listOf("/queue/simple/remove", "=[find name=Limit-$interfaceName]"))
+            val qId = existing.results.firstOrNull()?.get(".id") ?: ""
+            if (qId.isNotBlank()) runRouterCommand(listOf("/queue/simple/remove", "=.id=$qId"))
+            else MikroTikResponse(isSuccess = true)
         } else {
-            val existing = runRouterCommand(listOf("/queue/simple/print", "?name=Limit-$interfaceName"))
             if (existing.results.isNotEmpty()) {
                 val qId = existing.results.first()[".id"] ?: ""
                 runRouterCommand(listOf("/queue/simple/set", "=.id=$qId", "=max-limit=$maxLimit"))
@@ -3771,8 +4115,15 @@ class MikroTikApiClient(
             val neighborsRes = executeCommand(inStream, outStream, listOf("/ip/neighbor/print"))
             val hsActiveRes = executeCommand(inStream, outStream, listOf("/ip/hotspot/active/print"))
             val leasesRes = executeCommand(inStream, outStream, listOf("/ip/dhcp-server/lease/print"))
-            val wlanRegRes = executeCommand(inStream, outStream, listOf("/interface/wireless/registration-table/print"))
-            val ifRes = executeCommand(inStream, outStream, listOf("/interface/print", "=stats="))
+            val wlanLegacy = executeCommand(inStream, outStream, listOf("/interface/wireless/registration-table/print"))
+            val wlanRegRes = if (wlanLegacy.isSuccess && wlanLegacy.results.isNotEmpty()) {
+                wlanLegacy
+            } else {
+                val wifiV7 = executeCommand(inStream, outStream, listOf("/interface/wifi/registration-table/print"))
+                if (wifiV7.isSuccess && wifiV7.results.isNotEmpty()) wifiV7
+                else executeCommand(inStream, outStream, listOf("/interface/wifiwave2/registration-table/print"))
+            }
+            val ifRes = executeCommand(inStream, outStream, listOf("/interface/print"))
 
             val ifTrafficMap = ifRes.results.associate {
                 val ifName = it["name"] ?: ""
@@ -3877,7 +4228,7 @@ class MikroTikApiClient(
 
     // --- Core Binary Protocol Implementation ---
 
-    private fun createSocket(): Socket {
+    internal fun createSocket(): Socket {
         val socket = if (port == 8729) {
             SSLSocketFactory.getDefault().createSocket()
         } else {
@@ -3888,7 +4239,7 @@ class MikroTikApiClient(
         return socket
     }
 
-    private fun performLogin(inStream: InputStream, outStream: OutputStream): MikroTikResponse {
+    internal fun performLogin(inStream: InputStream, outStream: OutputStream): MikroTikResponse {
         writeSentence(outStream, listOf("/login", "=name=$username", "=password=$password"))
         val response = readSentence(inStream)
 
@@ -3914,7 +4265,7 @@ class MikroTikApiClient(
         return MikroTikResponse(isSuccess = false, errorMessage = "استجابة غير متوقعة من الراوتر")
     }
 
-    private fun executeCommand(inStream: InputStream, outStream: OutputStream, words: List<String>): MikroTikResponse {
+    internal fun executeCommand(inStream: InputStream, outStream: OutputStream, words: List<String>): MikroTikResponse {
         writeSentence(outStream, words)
         val items = mutableListOf<Map<String, String>>()
         var isDone = false

@@ -15,6 +15,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.mikrotik.LiveInterfaceMetric
+import com.example.data.mikrotik.MikroTikResponse
 import com.example.data.model.RouterEntity
 import com.example.ui.TalalProViewModel
 import com.example.ui.components.SysAmber
@@ -72,17 +74,216 @@ fun SpecialToolNetworkPageRouter(
 
 @Composable
 private fun BandwidthStatsFullPage(viewModel: TalalProViewModel, router: RouterEntity?, isDarkTheme: Boolean) {
-    GenericCommandRecordsPage(
-        viewModel = viewModel,
-        router = router,
-        title = "اختبار النطاق وسرعات المنافذ",
-        subtitle = "تفاصيل نقل الحزم والبايتات لكل منفذ",
-        icon = Icons.Default.Speed,
-        accent = SysAmber,
-        printCommand = "/interface/print stats",
-        isDarkTheme = isDarkTheme,
-        toggleBasePath = "/interface"
-    )
+    var selectedTab by remember { mutableStateOf(0) } // 0 = Speed Test, 1 = Live Interface Rates
+
+    // Tab 0: Bandwidth Test
+    var targetIp by remember { mutableStateOf("") }
+    var direction by remember { mutableStateOf("both") }
+    var protocol by remember { mutableStateOf("tcp") }
+    var durationSec by remember { mutableStateOf("5") }
+    var btestUser by remember { mutableStateOf("") }
+    var btestPass by remember { mutableStateOf("") }
+    var isTesting by remember { mutableStateOf(false) }
+    var testRes by remember { mutableStateOf<MikroTikResponse?>(null) }
+
+    // Tab 1: Live Interface Rates
+    var liveMetrics by remember { mutableStateOf<List<LiveInterfaceMetric>>(emptyList()) }
+    var loadingLive by remember { mutableStateOf(false) }
+    var liveError by remember { mutableStateOf<String?>(null) }
+
+    fun loadLiveRates() {
+        loadingLive = true
+        viewModel.fetchInterfacesLiveRates(router, includeLiveMonitor = true) { list, err ->
+            loadingLive = false
+            liveMetrics = list
+            liveError = err
+        }
+    }
+
+    LaunchedEffect(router?.id, selectedTab) {
+        if (selectedTab == 1) loadLiveRates()
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ToolPageHeaderBanner(
+            title = "اختبار النطاق وسرعات المنافذ",
+            subtitle = "فحص سرعة النقل الفعلي Bandwidth Test + مراقبة سرعات المنافذ الحية",
+            icon = Icons.Default.Speed,
+            accent = SysAmber,
+            isDarkTheme = isDarkTheme,
+            isBusy = isTesting || loadingLive,
+            onRefresh = { if (selectedTab == 1) loadLiveRates() }
+        )
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            FilterChip(
+                selected = selectedTab == 0,
+                onClick = { selectedTab = 0 },
+                label = { Text("اختبار السرعة (BTest)", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                modifier = Modifier.weight(1f)
+            )
+            FilterChip(
+                selected = selectedTab == 1,
+                onClick = { selectedTab = 1 },
+                label = { Text("سرعات المنافذ الحية", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        if (selectedTab == 0) {
+            ToolSectionCard(isDarkTheme = isDarkTheme) {
+                Text("إعدادات اختبار النطاق (/tool/bandwidth-test)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = SysAmber)
+                OutlinedTextField(
+                    value = targetIp,
+                    onValueChange = { targetIp = it },
+                    label = { Text("IP السيرفر الهدف (Bandwidth Test Server) *") },
+                    placeholder = { Text("مثال: 192.168.88.1 أو IP مزود الخدمة") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("btest_target_input")
+                )
+
+                Text("اتجاه الاختبار:", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = toolSubtitleColor(isDarkTheme))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf("both" to "معاً", "receive" to "تنزيل RX", "transmit" to "رفع TX").forEach { (key, lbl) ->
+                        FilterChip(
+                            selected = direction == key,
+                            onClick = { direction = key },
+                            label = { Text(lbl, fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("البروتوكول:", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = toolSubtitleColor(isDarkTheme))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("tcp" to "TCP", "udp" to "UDP").forEach { (k, l) ->
+                                FilterChip(selected = protocol == k, onClick = { protocol = k }, label = { Text(l, fontSize = 11.sp) })
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = durationSec,
+                        onValueChange = { durationSec = it.filter { c -> c.isDigit() } },
+                        label = { Text("المدة (ث)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(0.6f)
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = btestUser,
+                        onValueChange = { btestUser = it },
+                        label = { Text("مستخدم BTest (اختياري)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = btestPass,
+                        onValueChange = { btestPass = it },
+                        label = { Text("كلمة المرور") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Button(
+                    onClick = {
+                        isTesting = true
+                        testRes = null
+                        val sec = durationSec.toIntOrNull()?.coerceIn(2, 20) ?: 5
+                        viewModel.runRouterBandwidthTest(router, targetIp, direction, protocol, sec, btestUser, btestPass) { res ->
+                            isTesting = false
+                            testRes = res
+                        }
+                    },
+                    enabled = !isTesting && targetIp.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = SysAmber),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("btest_run_btn")
+                ) {
+                    if (isTesting) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("جاري قياس السرعة (${durationSec.ifBlank { "5" }}ث)...", fontWeight = FontWeight.Bold, color = Color.White)
+                    } else {
+                        Icon(Icons.Default.Speed, contentDescription = null, tint = Color.White)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("بدء اختبار النطاق الآن", fontWeight = FontWeight.Bold, color = Color.White)
+                    }
+                }
+            }
+
+            testRes?.let { res ->
+                if (!res.isSuccess) {
+                    ToolErrorCard(res.errorMessage ?: "تعذر إتمام اختبار النطاق (تأكد من تفعيل Bandwidth Server على الهدف).", isDarkTheme)
+                } else {
+                    val lastRow = res.results.lastOrNull() ?: emptyMap()
+                    val rxCur = lastRow["rx-current"]?.toLongOrNull() ?: 0L
+                    val txCur = lastRow["tx-current"]?.toLongOrNull() ?: 0L
+                    val rxAvg = lastRow["rx-total-average"]?.toLongOrNull() ?: lastRow["rx-10-second-average"]?.toLongOrNull() ?: rxCur
+                    val txAvg = lastRow["tx-total-average"]?.toLongOrNull() ?: lastRow["tx-10-second-average"]?.toLongOrNull() ?: txCur
+
+                    ToolSectionCard(isDarkTheme = isDarkTheme, borderColor = SysEmerald.copy(alpha = 0.45f)) {
+                        Text("نتيجة اختبار النطاق", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = SysEmerald)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Surface(shape = RoundedCornerShape(12.dp), color = SysEmerald.copy(alpha = 0.1f), modifier = Modifier.weight(1f)) {
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    Text("↓ متوسط التنزيل (RX)", fontSize = 10.sp, color = SysEmerald, fontWeight = FontWeight.Bold)
+                                    Text(formatBpsReadable(rxAvg), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = toolTitleColor(isDarkTheme))
+                                    Text("الحالي: ${formatBpsReadable(rxCur)}", fontSize = 10.sp, color = toolSubtitleColor(isDarkTheme))
+                                }
+                            }
+                            Surface(shape = RoundedCornerShape(12.dp), color = SysBrightBlue.copy(alpha = 0.1f), modifier = Modifier.weight(1f)) {
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    Text("↑ متوسط الرفع (TX)", fontSize = 10.sp, color = SysBrightBlue, fontWeight = FontWeight.Bold)
+                                    Text(formatBpsReadable(txAvg), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = toolTitleColor(isDarkTheme))
+                                    Text("الحالي: ${formatBpsReadable(txCur)}", fontSize = 10.sp, color = toolSubtitleColor(isDarkTheme))
+                                }
+                            }
+                        }
+                        lastRow.entries
+                            .filter { it.key != ".id" && it.value.isNotBlank() }
+                            .forEach { (k, v) ->
+                                ToolKeyValueLine(k, v, isDarkTheme, mono = true)
+                            }
+                    }
+                }
+            }
+        } else {
+            when {
+                loadingLive && liveMetrics.isEmpty() -> ToolLoadingCard(SysAmber, isDarkTheme)
+                liveError != null && liveMetrics.isEmpty() -> ToolErrorCard(liveError!!, isDarkTheme) { loadLiveRates() }
+                liveMetrics.isEmpty() -> ToolEmptyCard("لم يتم العثور على منافذ على الراوتر.", isDarkTheme)
+                else -> liveMetrics.forEach { iface ->
+                    ToolSectionCard(isDarkTheme = isDarkTheme) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(iface.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = toolTitleColor(isDarkTheme))
+                                Text("النوع: ${iface.type} • ${if (iface.isDisabled) "معطل" else if (iface.isRunning) "متصل" else "غير متصل"}", fontSize = 11.sp, color = toolSubtitleColor(isDarkTheme))
+                            }
+                            ToolStatusBadge(
+                                label = if (iface.isDisabled) "معطل" else if (iface.isRunning) "شغال" else "متوقف",
+                                color = if (iface.isDisabled) SysCrimson else if (iface.isRunning) SysEmerald else SysAmber
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            ToolKeyValueLine("↓ سرعة RX", formatBpsReadable(iface.rxBps), isDarkTheme, mono = true)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            ToolKeyValueLine("↑ سرعة TX", formatBpsReadable(iface.txBps), isDarkTheme, mono = true)
+                        }
+                        ToolKeyValueLine("التراكمي RX / TX", "${formatBytesReadable(iface.rxBytes.toString())} / ${formatBytesReadable(iface.txBytes.toString())}", isDarkTheme, mono = true)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -311,6 +512,7 @@ private fun EmailToolFullPage(viewModel: TalalProViewModel, router: RouterEntity
     var port by remember { mutableStateOf("587") }
     var fromAddr by remember { mutableStateOf("") }
     var user by remember { mutableStateOf("") }
+    var useServerKey by remember { mutableStateOf(true) }
     var isLoading by remember { mutableStateOf(true) }
 
     LaunchedEffect(router?.id) {
@@ -318,6 +520,7 @@ private fun EmailToolFullPage(viewModel: TalalProViewModel, router: RouterEntity
         viewModel.executeSpecialToolCommand(router, "/tool/e-mail/print") { res ->
             isLoading = false
             res.results.firstOrNull()?.let { row ->
+                useServerKey = row.containsKey("server") || !row.containsKey("address")
                 server = row["server"] ?: row["address"] ?: ""
                 port = row["port"] ?: "587"
                 fromAddr = row["from"] ?: ""
@@ -344,9 +547,18 @@ private fun EmailToolFullPage(viewModel: TalalProViewModel, router: RouterEntity
             OutlinedTextField(value = user, onValueChange = { user = it }, label = { Text("اسم المستخدم") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Button(
                 onClick = {
-                    val cmd = "/tool/e-mail/set =server=${server.trim()} =port=${port.ifBlank { "587" }} =from=${fromAddr.trim()} =user=${user.trim()}"
+                    val hostKey = if (useServerKey) "server" else "address"
+                    val cmd = "/tool/e-mail/set =$hostKey=${server.trim()} =port=${port.ifBlank { "587" }} =from=${fromAddr.trim()} =user=${user.trim()}"
                     viewModel.executeSpecialToolCommand(router, cmd) { res ->
-                        viewModel.snackbarMessage.value = if (res.isSuccess) "تم حفظ إعدادات البريد بنجاح ✓" else "⚠️ ${res.errorMessage}"
+                        if (res.isSuccess) {
+                            viewModel.snackbarMessage.value = "تم حفظ إعدادات البريد بنجاح ✓"
+                        } else {
+                            val altKey = if (useServerKey) "address" else "server"
+                            val altCmd = "/tool/e-mail/set =$altKey=${server.trim()} =port=${port.ifBlank { "587" }} =from=${fromAddr.trim()} =user=${user.trim()}"
+                            viewModel.executeSpecialToolCommand(router, altCmd) { res2 ->
+                                viewModel.snackbarMessage.value = if (res2.isSuccess) "تم حفظ إعدادات البريد بنجاح ✓" else "⚠️ ${res2.errorMessage ?: res.errorMessage}"
+                            }
+                        }
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = SysDeepBlue),

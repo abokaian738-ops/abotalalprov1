@@ -110,15 +110,24 @@ fun SpecialToolsScreen(
                         .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    if (currentPage in SYSTEM_TOOL_ROUTES) {
-                        SpecialToolSystemPageRouter(
+                    when (currentPage) {
+                        ToolPageRoute.UM_MANAGER_PRO -> UserManagerProSetupFullPage(
+                            viewModel = viewModel,
+                            router = activeRouter,
+                            isDarkTheme = isDarkTheme
+                        )
+                        ToolPageRoute.SCRIPTS_MANAGER -> ScriptsManagerFullPage(
+                            viewModel = viewModel,
+                            router = activeRouter,
+                            isDarkTheme = isDarkTheme
+                        )
+                        in SYSTEM_TOOL_ROUTES -> SpecialToolSystemPageRouter(
                             route = currentPage,
                             viewModel = viewModel,
                             router = activeRouter,
                             isDarkTheme = isDarkTheme
                         )
-                    } else {
-                        SpecialToolNetworkPageRouter(
+                        else -> SpecialToolNetworkPageRouter(
                             route = currentPage,
                             viewModel = viewModel,
                             router = activeRouter,
@@ -256,11 +265,11 @@ fun SpecialToolsScreen(
                     }
                 }
 
-                // 2. الأقسام الرئيسية المستقلة (الباقات، الفيلانات، السجلات)
+                // 2. الأقسام الرئيسية المستقلة (اليوزرمانجر، السكربتات، الباقات، الفيلانات، السجلات)
                 item {
                     ToolsGroupCard(
                         title = "الإدارة الأساسية المتقدمة",
-                        count = 3,
+                        count = 5,
                         accentColor = SysBrightBlue,
                         icon = Icons.Default.DashboardCustomize,
                         cardBg = cardBg,
@@ -268,6 +277,30 @@ fun SpecialToolsScreen(
                         titleColor = titleColor
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            FeatureRowBannerCard(
+                                title = "تثبيت وتهيئة اليوزرمانجر الشامل (v6 & v7)",
+                                subtitle = "فحص، تنزيل وتنصيب الحزمة، ربط RADIUS، إدارة المدراء، والنسخ الاحتياطي",
+                                buttonLabel = "فتح المعالج",
+                                icon = Icons.Default.AdminPanelSettings,
+                                accentColor = Color(0xFF7C3AED),
+                                innerBg = innerBg,
+                                titleColor = titleColor,
+                                subtitleColor = subtitleColor,
+                                testTag = "tools_page_um_manager_pro",
+                                onClick = { activeToolPage = ToolPageRoute.UM_MANAGER_PRO }
+                            )
+                            FeatureRowBannerCard(
+                                title = "مدير السكربتات والمهام والجدولة (Scripts)",
+                                subtitle = "عرض السكربتات وشرح وظائفها بالعربية، إضافة، تعديل، تشغيل، وجدولة تلقائية",
+                                buttonLabel = "فتح السكربتات",
+                                icon = Icons.Default.Terminal,
+                                accentColor = SysAmber,
+                                innerBg = innerBg,
+                                titleColor = titleColor,
+                                subtitleColor = subtitleColor,
+                                testTag = "tools_page_scripts_manager",
+                                onClick = { activeToolPage = ToolPageRoute.SCRIPTS_MANAGER }
+                            )
                             FeatureRowBannerCard(
                                 title = "إدارة الباقات الشاملة (يوزرمانجر وهوتسبوت)",
                                 subtitle = "إضافة، تعديل، تحديث، استيراد، وحذف الباقات مباشرة من الراوتر",
@@ -603,9 +636,15 @@ fun SpecialToolsScreen(
                     }
                 }
 
-                // 9. إدارة النظام (System - 4)
+                // 9. إدارة النظام (System - 6)
                 item {
                     val items = listOf(
+                        ToolTileSpec("مدير السكربتات", Icons.Default.Terminal, SysAmber, "tools_tile_sys_scripts") {
+                            activeToolPage = ToolPageRoute.SCRIPTS_MANAGER
+                        },
+                        ToolTileSpec("تنصيب اليوزرمانجر", Icons.Default.AdminPanelSettings, Color(0xFF7C3AED), "tools_tile_sys_um_setup") {
+                            activeToolPage = ToolPageRoute.UM_MANAGER_PRO
+                        },
                         ToolTileSpec("سجلات النظام", Icons.Default.History, Color(0xFF64748B), "tools_tile_sys_logs") {
                             activeToolPage = ToolPageRoute.LOGS
                         },
@@ -621,7 +660,7 @@ fun SpecialToolsScreen(
                     )
                     ToolsGroupCard(
                         title = "إدارة النظام (System)",
-                        count = 4,
+                        count = 6,
                         accentColor = SysAmber,
                         icon = Icons.Default.Settings,
                         cardBg = cardBg,

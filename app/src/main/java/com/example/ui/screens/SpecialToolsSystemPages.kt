@@ -16,6 +16,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.mikrotik.LiveInterfaceMetric
 import com.example.data.model.RouterEntity
 import com.example.ui.TalalProViewModel
 import com.example.ui.components.SysAmber
@@ -23,6 +24,7 @@ import com.example.ui.components.SysBrightBlue
 import com.example.ui.components.SysCrimson
 import com.example.ui.components.SysDeepBlue
 import com.example.ui.components.SysEmerald
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -653,29 +655,55 @@ private fun InterfacesMonitorFullPage(
     router: RouterEntity?,
     isDarkTheme: Boolean
 ) {
-    var interfaces by remember { mutableStateOf<List<Map<String, String>>>(emptyList()) }
+    var interfaces by remember { mutableStateOf<List<LiveInterfaceMetric>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var autoRefresh by remember { mutableStateOf(false) }
+    var filterQuery by remember { mutableStateOf("") }
+    var editingIface by remember { mutableStateOf<LiveInterfaceMetric?>(null) }
+    var editCommentText by remember { mutableStateOf("") }
 
-    fun load() {
-        isLoading = true
-        viewModel.executeSpecialToolCommand(router, "/interface/print stats") { res ->
+    fun load(silent: Boolean = false) {
+        if (!silent) isLoading = true
+        viewModel.fetchInterfacesLiveRates(router, includeLiveMonitor = true) { list, err ->
             isLoading = false
-            if (res.isSuccess) {
-                interfaces = res.results
+            if (err == null) {
+                interfaces = list
                 errorMsg = null
             } else {
-                errorMsg = res.errorMessage
+                errorMsg = err
             }
         }
     }
 
     LaunchedEffect(router?.id) { load() }
 
+    LaunchedEffect(router?.id, autoRefresh) {
+        if (autoRefresh) {
+            while (true) {
+                delay(3000L)
+                load(silent = true)
+            }
+        }
+    }
+
+    val filtered = remember(interfaces, filterQuery) {
+        if (filterQuery.isBlank()) interfaces
+        else interfaces.filter {
+            it.name.contains(filterQuery, true) ||
+                it.type.contains(filterQuery, true) ||
+                it.comment.contains(filterQuery, true)
+        }
+    }
+
+    val totalRxBps = remember(interfaces) { interfaces.sumOf { it.rxBps } }
+    val totalTxBps = remember(interfaces) { interfaces.sumOf { it.txBps } }
+    val runningCount = remember(interfaces) { interfaces.count { it.isRunning && !it.isDisabled } }
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ToolPageHeaderBanner(
-            title = "مراقبة المنافذ وحركة المرور",
-            subtitle = "إجمالي المنافذ: ${interfaces.size} • تحكم بالتشغيل واستهلاك البيانات",
+            title = "مراقبة المرور والمنافذ الحية",
+            subtitle = "المنافذ: ${interfaces.size} • متصل: $runningCount • تحديث فوري عبر API v6/v7",
             icon = Icons.Default.Traffic,
             accent = SysBrightBlue,
             isDarkTheme = isDarkTheme,
@@ -683,38 +711,190 @@ private fun InterfacesMonitorFullPage(
             onRefresh = { load() }
         )
 
+        ToolSectionCard(isDarkTheme = isDarkTheme) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("إجمالي السرعة الحالية للمنافذ", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = toolTitleColor(isDarkTheme))
+                    Text(
+                        "↓ ${formatBpsReadable(totalRxBps)}   |   ↑ ${formatBpsReadable(totalTxBps)}",
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 13.sp,
+                        color = SysBrightBlue
+                    )
+                }
+                FilterChip(
+                    selected = autoRefresh,
+                    onClick = { autoRefresh = !autoRefresh },
+                    label = { Text(if (autoRefresh) "حي (3ث)" else "تحديث يدوي", fontSize = 11.sp) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = if (autoRefresh) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                )
+            }
+            OutlinedTextField(
+                value = filterQuery,
+                onValueChange = { filterQuery = it },
+                placeholder = { Text("بحث باسم المنفذ أو النوع أو الوصف...", fontSize = 12.sp) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
         when {
-            isLoading -> ToolLoadingCard(SysBrightBlue, isDarkTheme)
-            errorMsg != null -> ToolErrorCard(errorMsg!!, isDarkTheme) { load() }
-            interfaces.isEmpty() -> ToolEmptyCard("لم يتم العثور على منافذ.", isDarkTheme)
-            else -> interfaces.forEach { iface ->
-                val id = iface[".id"] ?: ""
-                val disabled = iface["disabled"] == "true"
-                val running = iface["running"] == "true"
-                ToolSectionCard(isDarkTheme = isDarkTheme) {
+            isLoading && interfaces.isEmpty() -> ToolLoadingCard(SysBrightBlue, isDarkTheme)
+            errorMsg != null && interfaces.isEmpty() -> ToolErrorCard(errorMsg!!, isDarkTheme) { load() }
+            filtered.isEmpty() -> ToolEmptyCard("لم يتم العثور على منافذ مطابقة.", isDarkTheme)
+            else -> filtered.forEach { iface ->
+                val statusColor = when {
+                    iface.isDisabled -> SysCrimson
+                    iface.isRunning -> SysEmerald
+                    else -> SysAmber
+                }
+                val statusLabel = when {
+                    iface.isDisabled -> "معطل"
+                    iface.isRunning -> "متصل (Running)"
+                    else -> "غير متصل"
+                }
+                ToolSectionCard(
+                    isDarkTheme = isDarkTheme,
+                    borderColor = if (iface.isDisabled) SysCrimson.copy(alpha = 0.4f) else null
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(iface["name"] ?: "-", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = toolTitleColor(isDarkTheme))
-                            Text("النوع: ${iface["type"] ?: "-"} • ${if (disabled) "معطل" else if (running) "متصل (Running)" else "غير متصل"}", fontSize = 11.sp, color = toolSubtitleColor(isDarkTheme))
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(iface.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = toolTitleColor(isDarkTheme))
+                                ToolStatusBadge(statusLabel, statusColor)
+                            }
+                            Text(
+                                "النوع: ${iface.type} • MTU: ${iface.mtu}${if (iface.macAddress.isNotBlank()) " • ${iface.macAddress}" else ""}",
+                                fontSize = 11.sp,
+                                color = toolSubtitleColor(isDarkTheme)
+                            )
+                            if (iface.comment.isNotBlank()) {
+                                Text("الوصف: ${iface.comment}", fontSize = 11.sp, color = SysBrightBlue)
+                            }
                         }
                         Switch(
-                            checked = !disabled,
+                            checked = !iface.isDisabled,
                             onCheckedChange = { en ->
                                 val act = if (en) "enable" else "disable"
-                                viewModel.executeSpecialToolCommand(router, "/interface/$act =.id=$id") { load() }
+                                viewModel.executeSpecialToolCommand(router, "/interface/$act =.id=${iface.id}") { load() }
                             }
                         )
                     }
-                    ToolKeyValueLine("التنزيل (RX)", formatBytesReadable(iface["rx-byte"]), isDarkTheme, mono = true)
-                    ToolKeyValueLine("الرفع (TX)", formatBytesReadable(iface["tx-byte"]), isDarkTheme, mono = true)
-                    ToolKeyValueLine("حالات الانقطاع (Link Downs)", iface["link-downs"] ?: "0", isDarkTheme, mono = true)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = SysEmerald.copy(alpha = 0.1f),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(modifier = Modifier.padding(8.dp)) {
+                                Text("↓ تنزيل حي (RX)", fontSize = 10.sp, color = SysEmerald, fontWeight = FontWeight.Bold)
+                                Text(formatBpsReadable(iface.rxBps), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = toolTitleColor(isDarkTheme))
+                                Text("${iface.rxPps} pkt/s", fontSize = 10.sp, color = toolSubtitleColor(isDarkTheme))
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = SysBrightBlue.copy(alpha = 0.1f),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(modifier = Modifier.padding(8.dp)) {
+                                Text("↑ رفع حي (TX)", fontSize = 10.sp, color = SysBrightBlue, fontWeight = FontWeight.Bold)
+                                Text(formatBpsReadable(iface.txBps), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = toolTitleColor(isDarkTheme))
+                                Text("${iface.txPps} pkt/s", fontSize = 10.sp, color = toolSubtitleColor(isDarkTheme))
+                            }
+                        }
+                    }
+
+                    ToolKeyValueLine("إجمالي التنزيل (RX)", formatBytesReadable(iface.rxBytes.toString()), isDarkTheme, mono = true)
+                    ToolKeyValueLine("إجمالي الرفع (TX)", formatBytesReadable(iface.txBytes.toString()), isDarkTheme, mono = true)
+                    ToolKeyValueLine("حالات الانقطاع (Link Downs)", iface.linkDowns.toString(), isDarkTheme, mono = true)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                viewModel.executeSpecialToolCommand(router, "/interface/reset-counters =numbers=${iface.name}") { res ->
+                                    viewModel.snackbarMessage.value = if (res.isSuccess) "تم تصفير عدادات ${iface.name} ✓" else "⚠️ ${res.errorMessage}"
+                                    load()
+                                }
+                            },
+                            modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                        ) {
+                            Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("تصفير العداد", fontSize = 11.sp)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                editingIface = iface
+                                editCommentText = iface.comment
+                            },
+                            modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("تعديل الوصف", fontSize = 11.sp)
+                        }
+                    }
                 }
             }
         }
+    }
+
+    editingIface?.let { iface ->
+        AlertDialog(
+            onDismissRequest = { editingIface = null },
+            containerColor = toolCardBg(isDarkTheme),
+            title = { Text("وصف المنفذ: ${iface.name}", fontWeight = FontWeight.Bold, color = toolTitleColor(isDarkTheme)) },
+            text = {
+                OutlinedTextField(
+                    value = editCommentText,
+                    onValueChange = { editCommentText = it },
+                    label = { Text("التعليق / الوصف") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.executeSpecialToolCommand(router, "/interface/set =.id=${iface.id} =comment=${editCommentText.trim()}") { res ->
+                            viewModel.snackbarMessage.value = if (res.isSuccess) "تم تحديث وصف المنفذ ✓" else "⚠️ ${res.errorMessage}"
+                            editingIface = null
+                            load()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = SysBrightBlue)
+                ) {
+                    Text("حفظ", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingIface = null }) { Text("إلغاء") }
+            }
+        )
     }
 }
 

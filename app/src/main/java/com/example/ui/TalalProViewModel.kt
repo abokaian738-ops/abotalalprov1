@@ -3,9 +3,7 @@ package com.example.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.example.data.mikrotik.LiveRouterTelemetrySnapshot
-import com.example.data.mikrotik.MikroTikApiClient
-import com.example.data.mikrotik.MikroTikResponse
+import com.example.data.mikrotik.*
 import com.example.data.model.*
 import com.example.data.repository.NetworkRepository
 import com.example.data.telegram.*
@@ -1484,6 +1482,102 @@ class TalalProViewModel(
         }
     }
 
+    fun batchDeleteHotspotCards(router: RouterEntity, users: List<HotspotUserEntity>) {
+        if (users.isEmpty()) return
+        viewModelScope.launch {
+            isSyncingHotspot.value = true
+            val (count, res) = repository.batchDeleteHotspotUsers(router, users)
+            snackbarMessage.value = if (count > 0 || res.isSuccess) {
+                "تم حذف $count كرت هوتسبوت من الراوتر بنجاح ✓"
+            } else {
+                "تعذر حذف الكروت المحددة: ${res.errorMessage ?: "خطأ في الاتصال"}"
+            }
+            isSyncingHotspot.value = false
+        }
+    }
+
+    fun batchToggleHotspotCards(router: RouterEntity, users: List<HotspotUserEntity>, enable: Boolean) {
+        if (users.isEmpty()) return
+        viewModelScope.launch {
+            isSyncingHotspot.value = true
+            val (count, res) = repository.batchToggleHotspotUsers(router, users, enable)
+            snackbarMessage.value = if (count > 0) {
+                if (enable) "تم تفعيل $count كرت هوتسبوت بنجاح ✓" else "تم تعطيل $count كرت هوتسبوت ⏸"
+            } else {
+                "تعذر تغيير حالة الكروت: ${res.errorMessage ?: "خطأ"}"
+            }
+            isSyncingHotspot.value = false
+        }
+    }
+
+    fun batchChangeHotspotProfile(router: RouterEntity, users: List<HotspotUserEntity>, newProfile: String) {
+        if (users.isEmpty() || newProfile.isBlank()) return
+        viewModelScope.launch {
+            isSyncingHotspot.value = true
+            val (count, res) = repository.batchChangeHotspotProfile(router, users, newProfile)
+            snackbarMessage.value = if (count > 0) {
+                "تم تغيير بروفايل $count كرت إلى [$newProfile] ✓"
+            } else {
+                "تعذر تغيير البروفايل: ${res.errorMessage ?: "خطأ"}"
+            }
+            isSyncingHotspot.value = false
+        }
+    }
+
+    fun batchUpdateHotspotLimits(
+        router: RouterEntity,
+        users: List<HotspotUserEntity>,
+        limitUptime: String?,
+        limitBytesTotal: String?,
+        resetCounters: Boolean
+    ) {
+        if (users.isEmpty()) return
+        viewModelScope.launch {
+            isSyncingHotspot.value = true
+            val (count, res) = repository.batchUpdateHotspotLimits(router, users, limitUptime, limitBytesTotal, resetCounters)
+            snackbarMessage.value = if (count > 0) {
+                "تم تحديث حدود الاستهلاك لعدد $count كرت هوتسبوت ✓"
+            } else {
+                "تعذر تعديل حدود الاستهلاك: ${res.errorMessage ?: "خطأ"}"
+            }
+            isSyncingHotspot.value = false
+        }
+    }
+
+    fun batchResetHotspotCounters(router: RouterEntity, users: List<HotspotUserEntity>) {
+        if (users.isEmpty()) return
+        viewModelScope.launch {
+            isSyncingHotspot.value = true
+            val (count, res) = repository.batchResetHotspotCounters(router, users)
+            snackbarMessage.value = if (count > 0) {
+                "تم تصفير عدادات $count كرت هوتسبوت بنجاح ✓"
+            } else {
+                "تعذر تصفير العدادات: ${res.errorMessage ?: "خطأ"}"
+            }
+            isSyncingHotspot.value = false
+        }
+    }
+
+    fun batchRenewHotspotCards(
+        router: RouterEntity,
+        users: List<HotspotUserEntity>,
+        newProfile: String,
+        limitUptime: String? = null,
+        limitBytesTotal: String? = null
+    ) {
+        if (users.isEmpty()) return
+        viewModelScope.launch {
+            isSyncingHotspot.value = true
+            val (count, res) = repository.batchRenewHotspotUsers(router, users, newProfile, limitUptime, limitBytesTotal)
+            snackbarMessage.value = if (count > 0) {
+                "تم تجديد $count كرت هوتسبوت بنجاح ✓"
+            } else {
+                "تعذر تجديد الكروت: ${res.errorMessage ?: "خطأ"}"
+            }
+            isSyncingHotspot.value = false
+        }
+    }
+
     // ================= ACTIVE CONNECTED DEVICES & SESSIONS =================
 
     fun selectActiveRouter(router: RouterEntity?) {
@@ -2140,7 +2234,11 @@ class TalalProViewModel(
 
             clean.contains("تحسين الشبكة") || clean.contains("تحسين") || clean.contains("optimize") -> {
                 client.runRouterCommand(listOf("/ip/dns/cache/flush"))
-                client.runRouterCommand(listOf("/ip/arp/remove", "=[find dynamic=yes]"))
+                val dynArps = client.runRouterCommand(listOf("/ip/arp/print", "?dynamic=yes")).results
+                for (row in dynArps) {
+                    val aid = row[".id"] ?: continue
+                    client.runRouterCommand(listOf("/ip/arp/remove", "=.id=$aid"))
+                }
                 """
                     ⚡ <b>تم تحسين وتسريع الشبكة بنجاح!</b>
                     ━━━━━━━━━━━━━━━━━━
@@ -2198,7 +2296,7 @@ class TalalProViewModel(
             }
 
             clean.contains("الاستهلاك اليومي") || clean.contains("استهلاك") || clean.contains("traffic") -> {
-                val ifRes = client.runRouterCommand(listOf("/interface/print", "=stats="))
+                val ifRes = client.runRouterCommand(listOf("/interface/print"))
                 val wan = ifRes.results.firstOrNull { it["name"]?.contains("ether1", ignoreCase = true) == true || it["name"]?.contains("wan", ignoreCase = true) == true } ?: ifRes.results.firstOrNull()
                 val rx = wan?.get("rx-byte")?.toLongOrNull() ?: 0L
                 val tx = wan?.get("tx-byte")?.toLongOrNull() ?: 0L
@@ -3978,6 +4076,115 @@ class TalalProViewModel(
         }
         viewModelScope.launch {
             val res = repository.executeArbitraryRouterCommand(target, rawCommand)
+            onComplete(res)
+        }
+    }
+
+    fun inspectUserManagerEnv(router: RouterEntity?, onComplete: (UmDiagnosticSnapshot) -> Unit) {
+        val target = router ?: activeRouter.value ?: allRouters.value.firstOrNull()
+        if (target == null) {
+            onComplete(UmDiagnosticSnapshot(isSuccess = false, errorMessage = "يرجى اختيار راوتر أولاً"))
+            return
+        }
+        viewModelScope.launch {
+            onComplete(repository.inspectUserManagerEnv(target))
+        }
+    }
+
+    fun autoConfigureUserManager(
+        router: RouterEntity?,
+        sharedSecret: String,
+        routerEntryName: String,
+        enablePppRadius: Boolean,
+        databasePath: String,
+        onComplete: (MikroTikResponse) -> Unit
+    ) {
+        val target = router ?: activeRouter.value ?: allRouters.value.firstOrNull()
+        if (target == null) {
+            onComplete(MikroTikResponse(isSuccess = false, errorMessage = "يرجى اختيار راوتر أولاً"))
+            return
+        }
+        viewModelScope.launch {
+            val res = repository.autoConfigureUserManager(target, sharedSecret, routerEntryName, enablePppRadius, databasePath)
+            onComplete(res)
+        }
+    }
+
+    fun fetchScriptsSuite(router: RouterEntity?, onComplete: (ScriptsSuiteSnapshot) -> Unit) {
+        val target = router ?: activeRouter.value ?: allRouters.value.firstOrNull()
+        if (target == null) {
+            onComplete(ScriptsSuiteSnapshot(isSuccess = false, errorMessage = "يرجى اختيار راوتر أولاً"))
+            return
+        }
+        viewModelScope.launch {
+            onComplete(repository.fetchScriptsSuite(target))
+        }
+    }
+
+    fun saveRouterScript(
+        router: RouterEntity?,
+        existingId: String?,
+        name: String,
+        source: String,
+        policy: String,
+        comment: String,
+        dontRequirePermissions: Boolean,
+        onComplete: (MikroTikResponse) -> Unit
+    ) {
+        val target = router ?: activeRouter.value ?: allRouters.value.firstOrNull()
+        if (target == null) {
+            onComplete(MikroTikResponse(isSuccess = false, errorMessage = "يرجى اختيار راوتر أولاً"))
+            return
+        }
+        viewModelScope.launch {
+            onComplete(repository.saveRouterScript(target, existingId, name, source, policy, comment, dontRequirePermissions))
+        }
+    }
+
+    fun runRouterScript(router: RouterEntity?, idOrName: String, onComplete: (MikroTikResponse) -> Unit) {
+        val target = router ?: activeRouter.value ?: allRouters.value.firstOrNull()
+        if (target == null) {
+            onComplete(MikroTikResponse(isSuccess = false, errorMessage = "يرجى اختيار راوتر أولاً"))
+            return
+        }
+        viewModelScope.launch {
+            onComplete(repository.runRouterScript(target, idOrName))
+        }
+    }
+
+    fun fetchInterfacesLiveRates(
+        router: RouterEntity?,
+        includeLiveMonitor: Boolean = true,
+        onComplete: (List<LiveInterfaceMetric>, String?) -> Unit
+    ) {
+        val target = router ?: activeRouter.value ?: allRouters.value.firstOrNull()
+        if (target == null) {
+            onComplete(emptyList(), "يرجى اختيار راوتر أولاً")
+            return
+        }
+        viewModelScope.launch {
+            val (list, err) = repository.fetchInterfacesLiveRates(target, includeLiveMonitor)
+            onComplete(list, err)
+        }
+    }
+
+    fun runRouterBandwidthTest(
+        router: RouterEntity?,
+        targetAddress: String,
+        direction: String,
+        protocol: String,
+        durationSec: Int,
+        btestUser: String,
+        btestPass: String,
+        onComplete: (MikroTikResponse) -> Unit
+    ) {
+        val target = router ?: activeRouter.value ?: allRouters.value.firstOrNull()
+        if (target == null) {
+            onComplete(MikroTikResponse(isSuccess = false, errorMessage = "يرجى اختيار راوتر أولاً"))
+            return
+        }
+        viewModelScope.launch {
+            val res = repository.runRouterBandwidthTest(target, targetAddress, direction, protocol, durationSec, btestUser, btestPass)
             onComplete(res)
         }
     }

@@ -93,6 +93,7 @@ fun HotspotScreen(
     var selectedUserForEdit by remember { mutableStateOf<HotspotUserEntity?>(null) }
     var selectedUserForProfileChange by remember { mutableStateOf<HotspotUserEntity?>(null) }
     var selectedUserForRenew by remember { mutableStateOf<HotspotUserEntity?>(null) }
+    var selectedUserForPreview by remember { mutableStateOf<HotspotUserEntity?>(null) }
     var selectedUserForDelete by remember { mutableStateOf<HotspotUserEntity?>(null) }
 
     LaunchedEffect(requestedTabIdx) {
@@ -353,18 +354,29 @@ fun HotspotScreen(
                 ) {
                     when (activeSub) {
                         HotspotSubView.USERS -> {
-                            HotspotUsersContent(
+                            HotspotCardsSection(
+                                viewModel = viewModel,
+                                router = selectedRouter,
+                                routers = routers,
                                 users = users,
-                                searchQuery = searchQuery,
+                                profiles = profiles,
+                                cardTemplates = cardTemplates,
                                 isDarkTheme = isDarkTheme,
+                                searchQuery = searchQuery,
                                 onSearchChange = { searchQuery = it },
-                                onAddUserClick = { showAddUserDialog = true },
+                                onSelectRouter = { viewModel.selectHotspotRouter(it) },
+                                onSyncRouter = { selectedRouter?.let { viewModel.syncHotspotData(it) } },
+                                onAddUserClick = {
+                                    if (selectedRouter != null) showAddUserDialog = true
+                                    else viewModel.snackbarMessage.value = "يرجى اختيار راوتر أولاً"
+                                },
                                 onEditUser = { selectedUserForEdit = it },
                                 onChangeProfile = { selectedUserForProfileChange = it },
                                 onRenewUser = { selectedUserForRenew = it },
                                 onToggleUser = { user, en ->
                                     selectedRouter?.let { r -> viewModel.toggleHotspotUser(r, user, en) }
                                 },
+                                onPreviewUser = { selectedUserForPreview = it },
                                 onDeleteUser = { selectedUserForDelete = it }
                             )
                         }
@@ -482,6 +494,15 @@ fun HotspotScreen(
         )
     }
 
+    selectedUserForPreview?.let { user ->
+        HotspotCardVoucherDialog(
+            card = user,
+            routerName = selectedRouter?.name ?: "MikroTik Router",
+            isDarkTheme = isDarkTheme,
+            onDismiss = { selectedUserForPreview = null }
+        )
+    }
+
     selectedUserForEdit?.let { user ->
         EditHotspotUserDialog(
             user = user,
@@ -553,218 +574,6 @@ fun HotspotScreen(
                 }
             }
         )
-    }
-}
-
-@Composable
-private fun HotspotUsersContent(
-    users: List<HotspotUserEntity>,
-    searchQuery: String,
-    isDarkTheme: Boolean,
-    onSearchChange: (String) -> Unit,
-    onAddUserClick: () -> Unit,
-    onEditUser: (HotspotUserEntity) -> Unit,
-    onChangeProfile: (HotspotUserEntity) -> Unit,
-    onRenewUser: (HotspotUserEntity) -> Unit,
-    onToggleUser: (HotspotUserEntity, Boolean) -> Unit,
-    onDeleteUser: (HotspotUserEntity) -> Unit
-) {
-    val brightBlue = Color(0xFF1553D6)
-    val crimsonRed = Color(0xFFD90429)
-    val cardBg = if (isDarkTheme) Color(0xFF13203C) else Color.White
-    val cardBorder = if (isDarkTheme) Color(0xFF23355A) else Color(0xFFE2E8F0)
-    val titleColor = if (isDarkTheme) Color.White else Color(0xFF071E66)
-    val subtitleColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-
-    val filtered = remember(users, searchQuery) {
-        if (searchQuery.isBlank()) users
-        else users.filter {
-            it.name.contains(searchQuery, ignoreCase = true) ||
-                it.profile.contains(searchQuery, ignoreCase = true) ||
-                it.comment.contains(searchQuery, ignoreCase = true)
-        }
-    }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = onSearchChange,
-                    placeholder = { Text("بحث عن مستخدم هوتسبوت...", fontSize = 12.sp) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = subtitleColor) },
-                    shape = RoundedCornerShape(10.dp),
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Button(
-                    onClick = onAddUserClick,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = brightBlue),
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("إضافة مستخدم", fontSize = 12.sp)
-                }
-            }
-        }
-
-        if (filtered.isEmpty()) {
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = cardBg),
-                    border = BorderStroke(1.dp, cardBorder),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().padding(top = 20.dp)
-                ) {
-                    Column(modifier = Modifier.padding(30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.WifiOff, contentDescription = null, tint = subtitleColor, modifier = Modifier.size(48.dp))
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text("لا يوجد مستخدمي هوتسبوت مسجلين", fontWeight = FontWeight.Bold, color = titleColor)
-                        Text("اضغط على 'إضافة مستخدم' أو قم بتوليد كروت جديدة", fontSize = 11.sp, color = subtitleColor)
-                    }
-                }
-            }
-        } else {
-            items(filtered, key = { it.id }) { user ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = cardBg),
-                    shape = RoundedCornerShape(14.dp),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                    border = BorderStroke(
-                        1.dp,
-                        if (user.isDisabled) crimsonRed.copy(alpha = 0.6f) else cardBorder
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (user.isDisabled) crimsonRed.copy(alpha = 0.14f) else if (user.isOnline) Color(0xFF16A34A).copy(alpha = 0.14f) else brightBlue.copy(alpha = 0.14f),
-                                    modifier = Modifier.size(42.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = if (user.isDisabled) Icons.Default.PersonOff else if (user.isOnline) Icons.Default.Wifi else Icons.Default.Person,
-                                            contentDescription = null,
-                                            tint = if (user.isDisabled) crimsonRed else if (user.isOnline) Color(0xFF16A34A) else brightBlue,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(text = user.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = titleColor)
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        if (user.isOnline) {
-                                            Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFF16A34A).copy(alpha = 0.16f)) {
-                                                Text("متصل الآن", color = Color(0xFF16A34A), fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp))
-                                            }
-                                        }
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Surface(
-                                            shape = RoundedCornerShape(4.dp),
-                                            color = if (user.isDisabled) crimsonRed.copy(alpha = 0.15f) else brightBlue.copy(alpha = 0.14f)
-                                        ) {
-                                            Text(
-                                                text = if (user.isDisabled) "معطل" else user.profile,
-                                                color = if (user.isDisabled) crimsonRed else if (isDarkTheme) Color(0xFF60A5FA) else brightBlue,
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    }
-                                    Text(
-                                        text = "كلمة المرور: ${user.password} | استهلاك: ${user.bytesIn} / ${user.bytesOut}",
-                                        fontSize = 11.sp,
-                                        color = subtitleColor
-                                    )
-                                }
-                            }
-                        }
-
-                        HorizontalDivider(color = cardBorder.copy(alpha = 0.6f))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedButton(
-                                onClick = { onEditUser(user) },
-                                shape = RoundedCornerShape(8.dp),
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-                                modifier = Modifier.weight(1f).height(34.dp)
-                            ) {
-                                Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(13.dp))
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text("تعديل", fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            }
-
-                            OutlinedButton(
-                                onClick = { onChangeProfile(user) },
-                                shape = RoundedCornerShape(8.dp),
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-                                modifier = Modifier.weight(1.1f).height(34.dp)
-                            ) {
-                                Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(13.dp))
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text("تغيير الفئة", fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            }
-
-                            Button(
-                                onClick = { onRenewUser(user) },
-                                shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = brightBlue),
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-                                modifier = Modifier.weight(1f).height(34.dp)
-                            ) {
-                                Icon(Icons.Default.Autorenew, contentDescription = null, modifier = Modifier.size(13.dp))
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text("تجديد", fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            }
-
-                            IconButton(
-                                onClick = { onToggleUser(user, user.isDisabled) },
-                                modifier = Modifier.size(34.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (user.isDisabled) Icons.Default.PlayArrow else Icons.Default.Pause,
-                                    contentDescription = if (user.isDisabled) "تفعيل" else "تعطيل",
-                                    tint = if (user.isDisabled) Color(0xFF16A34A) else Color(0xFFEA580C),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-
-                            IconButton(
-                                onClick = { onDeleteUser(user) },
-                                modifier = Modifier.size(34.dp)
-                            ) {
-                                Icon(Icons.Default.Delete, contentDescription = "حذف", tint = crimsonRed, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 

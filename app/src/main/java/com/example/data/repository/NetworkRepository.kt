@@ -3,10 +3,7 @@ package com.example.data.repository
 import android.content.Context
 import android.util.Log
 import com.example.data.local.*
-import com.example.data.mikrotik.MikroTikApiClient
-import com.example.data.mikrotik.MikroTikResponse
-import com.example.data.mikrotik.PingUtility
-import com.example.data.mikrotik.RouterSystemInfo
+import com.example.data.mikrotik.*
 import com.example.data.model.*
 import com.example.data.security.CryptoManager
 import com.example.data.telegram.AdvancedTelegramManager
@@ -670,7 +667,7 @@ class NetworkRepository(
                     username = map["name"] ?: map["username"] ?: "user",
                     password = map["password"] ?: "••••",
                     profile = map["actual-profile"] ?: map["group"] ?: map["profile"] ?: "default",
-                    uptime = map["uptime"] ?: "0s",
+                    uptime = map["uptime-used"] ?: map["uptime"] ?: "0s",
                     downloadBytes = map["download-used"] ?: map["bytes-out"] ?: "0 MB",
                     uploadBytes = map["upload-used"] ?: map["bytes-in"] ?: "0 MB",
                     timeLeft = map["time-left"] ?: "",
@@ -1136,6 +1133,95 @@ class NetworkRepository(
             addLog(router.userId, "تجديد كرت هوتسبوت", "تم تجديد الكرت [${userEntity.name}] بباقة [$newProfile]")
         }
         return res
+    }
+
+    suspend fun batchDeleteHotspotUsers(
+        router: RouterEntity,
+        users: List<HotspotUserEntity>
+    ): Pair<Int, MikroTikResponse> {
+        val ids = users.map { it.mikrotikId.ifBlank { it.name } }
+        val (count, res) = clientFor(router).batchRemoveHotspotUsers(ids)
+        if (count > 0 || res.isSuccess) {
+            users.forEach { hotspotDao.deleteHotspotUser(it) }
+            addLog(router.userId, "حذف جماعي لكروت الهوتسبوت", "تم حذف $count كرت هوتسبوت من [${router.name}]")
+            syncHotspot(router)
+        }
+        return count to res
+    }
+
+    suspend fun batchToggleHotspotUsers(
+        router: RouterEntity,
+        users: List<HotspotUserEntity>,
+        enable: Boolean
+    ): Pair<Int, MikroTikResponse> {
+        val ids = users.map { it.mikrotikId.ifBlank { it.name } }
+        val (count, res) = clientFor(router).batchToggleHotspotUsers(ids, enable)
+        if (count > 0) {
+            users.forEach { hotspotDao.updateHotspotUser(it.copy(isDisabled = !enable)) }
+            addLog(router.userId, if (enable) "تفعيل كروت هوتسبوت" else "تعطيل كروت هوتسبوت", "تم ${if (enable) "تفعيل" else "تعطيل"} $count كرت في [${router.name}]")
+            syncHotspot(router)
+        }
+        return count to res
+    }
+
+    suspend fun batchChangeHotspotProfile(
+        router: RouterEntity,
+        users: List<HotspotUserEntity>,
+        newProfile: String
+    ): Pair<Int, MikroTikResponse> {
+        val ids = users.map { it.mikrotikId.ifBlank { it.name } }
+        val (count, res) = clientFor(router).batchChangeHotspotUsersProfile(ids, newProfile)
+        if (count > 0) {
+            users.forEach { hotspotDao.updateHotspotUser(it.copy(profile = newProfile)) }
+            addLog(router.userId, "تغيير بروفايل الهوتسبوت", "تم تغيير بروفايل $count كرت إلى [$newProfile] في [${router.name}]")
+            syncHotspot(router)
+        }
+        return count to res
+    }
+
+    suspend fun batchUpdateHotspotLimits(
+        router: RouterEntity,
+        users: List<HotspotUserEntity>,
+        limitUptime: String?,
+        limitBytesTotal: String?,
+        resetCounters: Boolean
+    ): Pair<Int, MikroTikResponse> {
+        val ids = users.map { it.mikrotikId.ifBlank { it.name } }
+        val (count, res) = clientFor(router).batchUpdateHotspotUsersLimits(ids, limitUptime, limitBytesTotal, resetCounters)
+        if (count > 0) {
+            addLog(router.userId, "تعديل حدود الاستهلاك", "تم تعديل حدود الاستهلاك لعدد $count كرت هوتسبوت في [${router.name}]")
+            syncHotspot(router)
+        }
+        return count to res
+    }
+
+    suspend fun batchResetHotspotCounters(
+        router: RouterEntity,
+        users: List<HotspotUserEntity>
+    ): Pair<Int, MikroTikResponse> {
+        val ids = users.map { it.mikrotikId.ifBlank { it.name } }
+        val (count, res) = clientFor(router).batchResetHotspotCounters(ids)
+        if (count > 0) {
+            addLog(router.userId, "تصفير عدادات الهوتسبوت", "تم تصفير عدادات $count كرت في [${router.name}]")
+            syncHotspot(router)
+        }
+        return count to res
+    }
+
+    suspend fun batchRenewHotspotUsers(
+        router: RouterEntity,
+        users: List<HotspotUserEntity>,
+        newProfile: String,
+        limitUptime: String? = null,
+        limitBytesTotal: String? = null
+    ): Pair<Int, MikroTikResponse> {
+        val ids = users.map { it.mikrotikId.ifBlank { it.name } }
+        val (count, res) = clientFor(router).batchRenewHotspotUsers(ids, newProfile, limitUptime, limitBytesTotal)
+        if (count > 0) {
+            addLog(router.userId, "تجديد جماعي لكروت الهوتسبوت", "تم تجديد $count كرت بباقة [$newProfile] في [${router.name}]")
+            syncHotspot(router)
+        }
+        return count to res
     }
 
     suspend fun kickActiveUser(router: RouterEntity, activeId: String): MikroTikResponse {
@@ -1830,4 +1916,90 @@ class NetworkRepository(
         )
         return res
     }
+
+    // ================= PRO DIAGNOSTIC TOOLS (UM SETUP, SCRIPTS, LIVE INTERFACES & BTEST) =================
+
+    suspend fun inspectUserManagerEnv(router: RouterEntity): UmDiagnosticSnapshot =
+        clientFor(router).inspectUserManagerEnvironment()
+
+    suspend fun autoConfigureUserManager(
+        router: RouterEntity,
+        sharedSecret: String,
+        routerEntryName: String,
+        enablePppRadius: Boolean,
+        databasePath: String
+    ): MikroTikResponse {
+        val res = clientFor(router).autoConfigureUserManagerFull(
+            sharedSecret = sharedSecret,
+            routerEntryName = routerEntryName,
+            enablePppRadius = enablePppRadius,
+            databasePath = databasePath
+        )
+        addLog(
+            router.userId,
+            "تهيئة اليوزرمانجر",
+            "راوتر [${router.name}]: ${if (res.isSuccess) res.results.firstOrNull()?.get("summary") ?: "تم الإعداد" else res.errorMessage ?: "تعذر الإعداد"}",
+            res.isSuccess
+        )
+        return res
+    }
+
+    suspend fun fetchScriptsSuite(router: RouterEntity): ScriptsSuiteSnapshot =
+        clientFor(router).fetchScriptsAndSchedulers()
+
+    suspend fun saveRouterScript(
+        router: RouterEntity,
+        existingId: String?,
+        name: String,
+        source: String,
+        policy: String,
+        comment: String,
+        dontRequirePermissions: Boolean
+    ): MikroTikResponse {
+        val res = clientFor(router).saveOrUpdateRouterScript(
+            existingId = existingId,
+            name = name,
+            source = source,
+            policy = policy,
+            comment = comment,
+            dontRequirePermissions = dontRequirePermissions
+        )
+        addLog(
+            router.userId,
+            if (existingId.isNullOrBlank()) "إضافة سكربت" else "تعديل سكربت",
+            "السكربت [$name] في [${router.name}]",
+            res.isSuccess
+        )
+        return res
+    }
+
+    suspend fun runRouterScript(router: RouterEntity, idOrName: String): MikroTikResponse {
+        val res = clientFor(router).runRouterScriptSafe(idOrName)
+        addLog(router.userId, "تشغيل سكربت", "تم تنفيذ السكربت [$idOrName] في [${router.name}]", res.isSuccess)
+        return res
+    }
+
+    suspend fun fetchInterfacesLiveRates(
+        router: RouterEntity,
+        includeLiveMonitor: Boolean = true
+    ): Pair<List<LiveInterfaceMetric>, String?> =
+        clientFor(router).fetchInterfacesWithLiveRates(includeLiveMonitor)
+
+    suspend fun runRouterBandwidthTest(
+        router: RouterEntity,
+        targetAddress: String,
+        direction: String,
+        protocol: String,
+        durationSec: Int,
+        btestUser: String,
+        btestPass: String
+    ): MikroTikResponse =
+        clientFor(router).runRouterBandwidthTest(
+            targetAddress = targetAddress,
+            direction = direction,
+            protocol = protocol,
+            durationSec = durationSec,
+            btestUser = btestUser,
+            btestPass = btestPass
+        )
 }
