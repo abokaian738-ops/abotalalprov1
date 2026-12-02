@@ -972,9 +972,10 @@ class TalalProViewModel(
             isSyncingUserManager.value = true
             val ok = repository.syncUserManager(router)
             if (ok) {
-                snackbarMessage.value = "تمت مزامنة كروت وباقات اليوزرمانجر بنجاح"
+                snackbarMessage.value = "تمت مزامنة كروت وباقات اليوزرمانجر بنجاح ✓"
             } else {
-                snackbarMessage.value = "تعذر سحب بيانات اليوزرمانجر من الراوتر (تأكد من تنصيب حزمة User Manager)"
+                snackbarMessage.value = repository.lastUmSyncError.value
+                    ?: "تعذر سحب بيانات اليوزرمانجر من الراوتر (تأكد من تنصيب وتفعيل حزمة User Manager)"
             }
             isSyncingUserManager.value = false
         }
@@ -3943,6 +3944,25 @@ class TalalProViewModel(
         }
     }
 
+    fun saveUserManagerPackageFull(
+        router: RouterEntity?,
+        request: com.example.data.mikrotik.UserManagerProfileRequest,
+        oldName: String? = null
+    ) {
+        val target = router ?: activeRouter.value ?: allRouters.value.firstOrNull() ?: return
+        viewModelScope.launch {
+            isSyncingUserManager.value = true
+            val res = repository.saveUserManagerProfileFull(target, request, oldName)
+            snackbarMessage.value = if (res.isSuccess) {
+                if (oldName.isNullOrBlank()) "✓ تم إضافة باقة اليوزرمانجر [${request.name}] وربط خصائصها بالراوتر"
+                else "✓ تم تحديث باقة اليوزرمانجر [${request.name}] بنجاح"
+            } else {
+                "⚠️ ${res.errorMessage ?: "تعذر حفظ الباقة"}"
+            }
+            isSyncingUserManager.value = false
+        }
+    }
+
     fun addUserManagerPackage(
         router: RouterEntity?,
         name: String,
@@ -3953,8 +3973,10 @@ class TalalProViewModel(
     ) {
         val target = router ?: activeRouter.value ?: allRouters.value.firstOrNull() ?: return
         viewModelScope.launch {
+            isSyncingUserManager.value = true
             val res = repository.addUserManagerProfileFull(target, name, validity, price, rateLimit, sharedUsers)
             snackbarMessage.value = if (res.isSuccess) "✓ تم إضافة باقة اليوزرمانجر [$name]" else "⚠️ ${res.errorMessage ?: "تعذر الإضافة"}"
+            isSyncingUserManager.value = false
         }
     }
 
@@ -3968,16 +3990,20 @@ class TalalProViewModel(
     ) {
         val target = router ?: activeRouter.value ?: allRouters.value.firstOrNull() ?: return
         viewModelScope.launch {
+            isSyncingUserManager.value = true
             val res = repository.editUserManagerProfile(target, oldName, newName, validity, price, sharedUsers)
             snackbarMessage.value = if (res.isSuccess) "✓ تم تعديل باقة اليوزرمانجر [$newName]" else "⚠️ ${res.errorMessage ?: "تعذر التعديل"}"
+            isSyncingUserManager.value = false
         }
     }
 
     fun deleteUserManagerPackage(router: RouterEntity?, profileName: String) {
         val target = router ?: activeRouter.value ?: allRouters.value.firstOrNull() ?: return
         viewModelScope.launch {
+            isSyncingUserManager.value = true
             val res = repository.deleteUserManagerProfile(target, profileName)
             snackbarMessage.value = if (res.isSuccess) "🗑️ تم حذف الباقة [$profileName]" else "⚠️ ${res.errorMessage ?: "تعذر الحذف"}"
+            isSyncingUserManager.value = false
         }
     }
 

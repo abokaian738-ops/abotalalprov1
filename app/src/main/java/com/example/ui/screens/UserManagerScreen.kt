@@ -94,9 +94,21 @@ fun UserManagerScreen(
     var selectedCardForRenew by remember { mutableStateOf<UserManagerUserEntity?>(null) }
     var selectedCardForDelete by remember { mutableStateOf<UserManagerUserEntity?>(null) }
 
-    LaunchedEffect(routers) {
+    val activeRouter by viewModel.activeRouter.collectAsState()
+    var autoSyncedRouterId by remember { mutableStateOf<Long?>(null) }
+
+    LaunchedEffect(routers, activeRouter) {
         if (selectedRouter == null && routers.isNotEmpty()) {
-            viewModel.selectUserManagerRouter(routers.first())
+            val preferred = activeRouter ?: routers.firstOrNull { it.isOnline } ?: routers.first()
+            viewModel.selectUserManagerRouter(preferred)
+        }
+    }
+
+    LaunchedEffect(selectedRouter?.id) {
+        val r = selectedRouter
+        if (r != null && autoSyncedRouterId != r.id && users.isEmpty() && profiles.isEmpty() && !isSyncing) {
+            autoSyncedRouterId = r.id
+            viewModel.syncUserManagerData(r)
         }
     }
 

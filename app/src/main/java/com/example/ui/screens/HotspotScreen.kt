@@ -107,9 +107,11 @@ fun HotspotScreen(
         }
     }
 
-    LaunchedEffect(routers) {
+    val activeRouter by viewModel.activeRouter.collectAsState()
+    LaunchedEffect(routers, activeRouter) {
         if (selectedRouter == null && routers.isNotEmpty()) {
-            viewModel.selectHotspotRouter(routers.first())
+            val preferred = activeRouter ?: routers.firstOrNull { it.isOnline } ?: routers.first()
+            viewModel.selectHotspotRouter(preferred)
         }
     }
 

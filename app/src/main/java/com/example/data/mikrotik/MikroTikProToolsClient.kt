@@ -133,7 +133,7 @@ suspend fun MikroTikApiClient.inspectUserManagerEnvironment(): UmDiagnosticSnaps
         val limsList = if (isV7) {
             executeCommand(inStream, outStream, listOf("/user-manager/limitation/print")).results
         } else {
-            executeCommand(inStream, outStream, listOf("/tool/user-manager/limitation/print")).results
+            executeCommand(inStream, outStream, listOf("/tool/user-manager/profile/limitation/print")).results
         }
 
         val usersCount = if (isV7) {

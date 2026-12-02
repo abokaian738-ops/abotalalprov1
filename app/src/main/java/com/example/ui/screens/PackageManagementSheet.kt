@@ -3,8 +3,12 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -15,11 +19,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.example.data.mikrotik.UserManagerProfileRequest
 import com.example.data.model.HotspotProfileEntity
 import com.example.data.model.RouterEntity
 import com.example.data.model.UserManagerProfileEntity
@@ -308,7 +315,23 @@ fun PackageManagementContent(
                             } else {
                                 umProfiles.forEachIndexed { idx, prof ->
                                     val selected = selectedUm?.id == prof.id && selectedUm?.name == prof.name
-                                    Row(
+                                    val speedLabel = buildString {
+                                        val rx = prof.rateLimitRx.ifBlank { "" }
+                                        val tx = prof.rateLimitTx.ifBlank { "" }
+                                        if (rx.isNotBlank() && tx.isNotBlank()) append("$rx/$tx")
+                                        else if (rx.isNotBlank()) append(rx)
+                                        else if (tx.isNotBlank()) append(tx)
+                                        else append("Auto")
+                                    }
+                                    val quotaTags = listOfNotNull(
+                                        prof.transferLimit.takeIf { it.isNotBlank() }?.let { "رصيد: $it" },
+                                        prof.downloadLimit.takeIf { it.isNotBlank() }?.let { "تنزيل: $it" },
+                                        prof.uploadLimit.takeIf { it.isNotBlank() }?.let { "رفع: $it" },
+                                        prof.uptimeLimit.takeIf { it.isNotBlank() }?.let { "وقت: $it" },
+                                        prof.rateLimitBurstRx.takeIf { it.isNotBlank() }?.let { "Burst: $it" },
+                                        if (prof.startsWhen == "assigned") "تفعيل فوري" else "عند أول دخول"
+                                    )
+                                    Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .background(
@@ -319,40 +342,65 @@ fun PackageManagementContent(
                                                 }
                                             )
                                             .clickable { selectedUm = if (selected) null else prof }
-                                            .padding(horizontal = 12.dp, vertical = 11.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        Column(modifier = Modifier.weight(1.3f)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1.3f)) {
+                                                Text(
+                                                    text = prof.name,
+                                                    color = titleColor,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                                    fontSize = 12.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                if (prof.nameForUsers.isNotBlank() && prof.nameForUsers != prof.name) {
+                                                    Text(
+                                                        text = prof.nameForUsers,
+                                                        color = subtitleColor,
+                                                        fontSize = 10.sp,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                                if (prof.price.isNotBlank() && prof.price != "0") {
+                                                    Text(
+                                                        text = "${prof.price} ريال",
+                                                        color = Color(0xFF059669),
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 10.sp
+                                                    )
+                                                }
+                                            }
                                             Text(
-                                                text = prof.name,
-                                                color = titleColor,
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                fontSize = 12.sp,
-                                                maxLines = 1,
+                                                text = prof.validity.ifBlank { "unlimited" },
+                                                color = subtitleColor,
+                                                fontSize = 11.sp,
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Text(
+                                                text = "${prof.sharedUsers} • $speedLabel",
+                                                color = brightBlue,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 11.sp,
+                                                textAlign = TextAlign.End,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        if (quotaTags.isNotEmpty()) {
+                                            Text(
+                                                text = quotaTags.joinToString(" • "),
+                                                fontSize = 10.sp,
+                                                color = subtitleColor,
+                                                maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis
                                             )
-                                            if (prof.price.isNotBlank() && prof.price != "0") {
-                                                Text(
-                                                    text = "${prof.price} ريال",
-                                                    color = Color(0xFF059669),
-                                                    fontSize = 10.sp
-                                                )
-                                            }
                                         }
-                                        Text(
-                                            text = prof.validity.ifBlank { "مفتوح" },
-                                            color = subtitleColor,
-                                            fontSize = 11.sp,
-                                            textAlign = TextAlign.Center,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Text(
-                                            text = "${prof.sharedUsers} • ${prof.rateLimitRx.ifBlank { "Auto" }}",
-                                            color = brightBlue,
-                                            fontSize = 11.sp,
-                                            textAlign = TextAlign.End,
-                                            modifier = Modifier.weight(1f)
-                                        )
                                     }
                                     HorizontalDivider(color = cardBorder, thickness = 0.6.dp)
                                 }
@@ -413,63 +461,64 @@ fun PackageManagementContent(
 
     // Add Package Dialog
     if (showAddDialog) {
-        PackageEditorDialog(
-            title = if (mode == "USER_MANAGER") "إضافة باقة يوزرمانجر جديدة" else "إضافة باقة هوتسبوت جديدة",
-            mode = mode,
-            initialName = "",
-            initialValidityOrTimeout = if (mode == "USER_MANAGER") "30d" else "1d",
-            initialPrice = "500",
-            initialRateLimit = "4M/4M",
-            initialSharedUsers = "1",
-            isEdit = false,
-            isDarkTheme = isDarkTheme,
-            onDismiss = { showAddDialog = false },
-            onSave = { name, validity, price, rate, shared ->
-                if (mode == "USER_MANAGER") {
-                    viewModel.addUserManagerPackage(router, name, validity, price, rate, shared)
-                } else {
-                    viewModel.addHotspotPackage(router, name, rate, shared, validity)
+        if (mode == "USER_MANAGER") {
+            UserManagerFullPackageEditorDialog(
+                title = "إضافة باقة يوزرمانجر متكاملة",
+                initialProfile = null,
+                isEdit = false,
+                isDarkTheme = isDarkTheme,
+                onDismiss = { showAddDialog = false },
+                onSave = { req ->
+                    viewModel.saveUserManagerPackageFull(router, req, oldName = null)
+                    showAddDialog = false
                 }
-                showAddDialog = false
-            }
-        )
+            )
+        } else {
+            HotspotPackageEditorDialog(
+                title = "إضافة باقة هوتسبوت جديدة",
+                initialName = "",
+                initialTimeout = "1d",
+                initialRateLimit = "4M/4M",
+                initialSharedUsers = "1",
+                isEdit = false,
+                isDarkTheme = isDarkTheme,
+                onDismiss = { showAddDialog = false },
+                onSave = { name, timeout, rate, shared ->
+                    viewModel.addHotspotPackage(router, name, rate, shared, timeout)
+                    showAddDialog = false
+                }
+            )
+        }
     }
 
     // Edit Selected Package Dialog
     if (showEditDialog) {
         if (mode == "USER_MANAGER" && selectedUm != null) {
             val um = selectedUm!!
-            PackageEditorDialog(
+            UserManagerFullPackageEditorDialog(
                 title = "تعديل باقة اليوزرمانجر [${um.name}]",
-                mode = mode,
-                initialName = um.name,
-                initialValidityOrTimeout = um.validity,
-                initialPrice = um.price,
-                initialRateLimit = um.rateLimitRx,
-                initialSharedUsers = um.sharedUsers.toString(),
+                initialProfile = um,
                 isEdit = true,
                 isDarkTheme = isDarkTheme,
                 onDismiss = { showEditDialog = false },
-                onSave = { newName, validity, price, _, shared ->
-                    viewModel.editUserManagerPackage(router, um.name, newName, validity, price, shared)
+                onSave = { req ->
+                    viewModel.saveUserManagerPackageFull(router, req, oldName = um.name)
                     selectedUm = null
                     showEditDialog = false
                 }
             )
         } else if (mode == "HOTSPOT" && selectedHs != null) {
             val hs = selectedHs!!
-            PackageEditorDialog(
+            HotspotPackageEditorDialog(
                 title = "تعديل باقة الهوتسبوت [${hs.name}]",
-                mode = mode,
                 initialName = hs.name,
-                initialValidityOrTimeout = hs.sessionTimeout,
-                initialPrice = "0",
+                initialTimeout = hs.sessionTimeout,
                 initialRateLimit = hs.rateLimit,
                 initialSharedUsers = hs.sharedUsers.toString(),
                 isEdit = true,
                 isDarkTheme = isDarkTheme,
                 onDismiss = { showEditDialog = false },
-                onSave = { newName, timeout, _, rate, shared ->
+                onSave = { newName, timeout, rate, shared ->
                     viewModel.editHotspotPackage(router, hs.name, newName, rate, shared, timeout)
                     selectedHs = null
                     showEditDialog = false
@@ -534,22 +583,422 @@ private fun EmptyPackagesNotice(message: String, textColor: Color) {
 }
 
 @Composable
-private fun PackageEditorDialog(
+private fun UserManagerFullPackageEditorDialog(
     title: String,
-    mode: String,
+    initialProfile: UserManagerProfileEntity?,
+    isEdit: Boolean,
+    isDarkTheme: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (UserManagerProfileRequest) -> Unit
+) {
+    var name by remember { mutableStateOf(initialProfile?.name ?: "") }
+    var nameForUsers by remember { mutableStateOf(initialProfile?.nameForUsers ?: "") }
+    var validity by remember { mutableStateOf(initialProfile?.validity?.ifBlank { "30d" } ?: "30d") }
+    var price by remember { mutableStateOf(initialProfile?.price?.ifBlank { "0" } ?: "500") }
+    var startsWhen by remember { mutableStateOf(initialProfile?.startsWhen?.ifBlank { "first-auth" } ?: "first-auth") }
+    var sharedUsersText by remember { mutableStateOf((initialProfile?.sharedUsers ?: 1).toString()) }
+
+    var rateRx by remember { mutableStateOf(initialProfile?.rateLimitRx ?: "4M") }
+    var rateTx by remember { mutableStateOf(initialProfile?.rateLimitTx ?: "2M") }
+    var minRx by remember { mutableStateOf(initialProfile?.rateLimitMinRx ?: "") }
+    var minTx by remember { mutableStateOf(initialProfile?.rateLimitMinTx ?: "") }
+    var burstRx by remember { mutableStateOf(initialProfile?.rateLimitBurstRx ?: "") }
+    var burstTx by remember { mutableStateOf(initialProfile?.rateLimitBurstTx ?: "") }
+    var priority by remember { mutableStateOf(initialProfile?.rateLimitPriority ?: "") }
+
+    var uptimeLimit by remember { mutableStateOf(initialProfile?.uptimeLimit ?: "") }
+    var transferLimit by remember { mutableStateOf(initialProfile?.transferLimit ?: "") }
+    var downloadLimit by remember { mutableStateOf(initialProfile?.downloadLimit ?: "") }
+    var uploadLimit by remember { mutableStateOf(initialProfile?.uploadLimit ?: "") }
+
+    val cardBg = if (isDarkTheme) Color(0xFF13203C) else Color.White
+    val cardBorder = if (isDarkTheme) Color(0xFF23355A) else Color(0xFFE2E8F0)
+    val titleColor = if (isDarkTheme) Color.White else Color(0xFF071E66)
+    val labelColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val fieldBg = if (isDarkTheme) Color(0xFF0B132B) else Color(0xFFF8FAFF)
+    val accentBlue = Color(0xFF1553D6)
+
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = titleColor,
+        unfocusedTextColor = titleColor,
+        focusedContainerColor = fieldBg,
+        unfocusedContainerColor = fieldBg,
+        focusedBorderColor = accentBlue,
+        unfocusedBorderColor = cardBorder
+    )
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = cardBg,
+            border = BorderStroke(1.dp, cardBorder),
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .widthIn(max = 540.dp)
+                .heightIn(max = 640.dp)
+                .imePadding()
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // Header
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF0A2E8A))
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text(
+                            "متكامل مع User Manager v6 و v7 مع ربط Limitation تلقائياً",
+                            fontSize = 10.sp,
+                            color = Color(0xFFDBEAFE)
+                        )
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "إغلاق", tint = Color.White)
+                    }
+                }
+
+                // Scrollable body
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    UmSectionCaption("1. البيانات الأساسية للباقة", accentBlue)
+
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("اسم الباقة في الراوتر *", color = labelColor, fontSize = 12.sp) },
+                        singleLine = true,
+                        colors = fieldColors,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("um_pkg_name_input")
+                    )
+
+                    OutlinedTextField(
+                        value = nameForUsers,
+                        onValueChange = { nameForUsers = it },
+                        label = { Text("الاسم الظاهر للمشتركين (Name for Users)", color = labelColor, fontSize = 11.sp) },
+                        singleLine = true,
+                        colors = fieldColors,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = price,
+                            onValueChange = { v -> price = v.filter { it.isDigit() || it == '.' } },
+                            label = { Text("السعر", color = labelColor, fontSize = 11.sp) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            colors = fieldColors,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = sharedUsersText,
+                            onValueChange = { v -> sharedUsersText = v.filter { it.isDigit() } },
+                            label = { Text("الأجهزة المشتركة", color = labelColor, fontSize = 11.sp) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            colors = fieldColors,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = validity,
+                        onValueChange = { validity = it },
+                        label = { Text("مدة الصلاحية (Validity مثل 1d أو 30d أو unlimited)", color = labelColor, fontSize = 11.sp) },
+                        singleLine = true,
+                        colors = fieldColors,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("1h", "12h", "1d", "7d", "30d", "unlimited").forEach { preset ->
+                            FilterChip(
+                                selected = validity.equals(preset, ignoreCase = true),
+                                onClick = { validity = preset },
+                                label = { Text(preset, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+
+                    Text("بدء احتساب الصلاحية (Starts When)", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = labelColor)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = startsWhen != "assigned",
+                            onClick = { startsWhen = "first-auth" },
+                            label = { Text("عند أول دخول (first-auth)", fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilterChip(
+                            selected = startsWhen == "assigned",
+                            onClick = { startsWhen = "assigned" },
+                            label = { Text("فور التفعيل (assigned)", fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    HorizontalDivider(color = cardBorder, modifier = Modifier.padding(vertical = 2.dp))
+                    UmSectionCaption("2. حدود السرعة والأولوية (Rate Limits)", accentBlue)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = rateRx,
+                            onValueChange = { rateRx = it },
+                            label = { Text("سرعة التحميل RX (مثل 4M)", color = labelColor, fontSize = 10.sp) },
+                            singleLine = true,
+                            colors = fieldColors,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = rateTx,
+                            onValueChange = { rateTx = it },
+                            label = { Text("سرعة الرفع TX (مثل 2M)", color = labelColor, fontSize = 10.sp) },
+                            singleLine = true,
+                            colors = fieldColors,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = minRx,
+                            onValueChange = { minRx = it },
+                            label = { Text("أدنى تحميل Min RX", color = labelColor, fontSize = 10.sp) },
+                            singleLine = true,
+                            colors = fieldColors,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = minTx,
+                            onValueChange = { minTx = it },
+                            label = { Text("أدنى رفع Min TX", color = labelColor, fontSize = 10.sp) },
+                            singleLine = true,
+                            colors = fieldColors,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = burstRx,
+                            onValueChange = { burstRx = it },
+                            label = { Text("اندفاع تحميل Burst RX", color = labelColor, fontSize = 10.sp) },
+                            singleLine = true,
+                            colors = fieldColors,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = burstTx,
+                            onValueChange = { burstTx = it },
+                            label = { Text("اندفاع رفع Burst TX", color = labelColor, fontSize = 10.sp) },
+                            singleLine = true,
+                            colors = fieldColors,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = priority,
+                        onValueChange = { v -> priority = v.filter { it.isDigit() } },
+                        label = { Text("الأولوية Priority (1 إلى 8 - اختياري)", color = labelColor, fontSize = 11.sp) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        colors = fieldColors,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    HorizontalDivider(color = cardBorder, modifier = Modifier.padding(vertical = 2.dp))
+                    UmSectionCaption("3. حدود الاستهلاك والوقت (Limitations)", accentBlue)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = uptimeLimit,
+                            onValueChange = { uptimeLimit = it },
+                            label = { Text("حد الوقت (مثل 5h أو 1d)", color = labelColor, fontSize = 10.sp) },
+                            singleLine = true,
+                            colors = fieldColors,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = transferLimit,
+                            onValueChange = { transferLimit = it },
+                            label = { Text("الرصيد الكلي (مثل 2G أو 500M)", color = labelColor, fontSize = 10.sp) },
+                            singleLine = true,
+                            colors = fieldColors,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = downloadLimit,
+                            onValueChange = { downloadLimit = it },
+                            label = { Text("حد التحميل (مثل 1G)", color = labelColor, fontSize = 10.sp) },
+                            singleLine = true,
+                            colors = fieldColors,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = uploadLimit,
+                            onValueChange = { uploadLimit = it },
+                            label = { Text("حد الرفع (مثل 500M)", color = labelColor, fontSize = 10.sp) },
+                            singleLine = true,
+                            colors = fieldColors,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                // Footer action buttons
+                HorizontalDivider(color = cardBorder)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Text("إلغاء", color = titleColor)
+                    }
+                    Button(
+                        onClick = {
+                            if (name.isNotBlank()) {
+                                val shared = sharedUsersText.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                                onSave(
+                                    UserManagerProfileRequest(
+                                        name = name.trim(),
+                                        nameForUsers = nameForUsers.trim(),
+                                        validity = validity.trim(),
+                                        price = price.trim(),
+                                        startsWhen = startsWhen,
+                                        sharedUsers = shared,
+                                        rateLimitRx = rateRx.trim(),
+                                        rateLimitTx = rateTx.trim(),
+                                        rateLimitMinRx = minRx.trim(),
+                                        rateLimitMinTx = minTx.trim(),
+                                        rateLimitBurstRx = burstRx.trim(),
+                                        rateLimitBurstTx = burstTx.trim(),
+                                        rateLimitPriority = priority.trim(),
+                                        downloadLimit = downloadLimit.trim(),
+                                        uploadLimit = uploadLimit.trim(),
+                                        transferLimit = transferLimit.trim(),
+                                        uptimeLimit = uptimeLimit.trim()
+                                    )
+                                )
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1.2f)
+                            .heightIn(min = 48.dp)
+                            .testTag("um_pkg_save_btn")
+                    ) {
+                        Text(
+                            if (isEdit) "حفظ ومزامنة مع الراوتر" else "إضافة وربط مع الراوتر",
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UmSectionCaption(text: String, accentColor: Color) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .height(14.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(accentColor)
+        )
+        Text(text, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = accentColor)
+    }
+}
+
+@Composable
+private fun HotspotPackageEditorDialog(
+    title: String,
     initialName: String,
-    initialValidityOrTimeout: String,
-    initialPrice: String,
+    initialTimeout: String,
     initialRateLimit: String,
     initialSharedUsers: String,
     isEdit: Boolean,
     isDarkTheme: Boolean,
     onDismiss: () -> Unit,
-    onSave: (name: String, validity: String, price: String, rateLimit: String, sharedUsers: Int) -> Unit
+    onSave: (name: String, timeout: String, rateLimit: String, sharedUsers: Int) -> Unit
 ) {
     var name by remember { mutableStateOf(initialName) }
-    var validity by remember { mutableStateOf(initialValidityOrTimeout) }
-    var price by remember { mutableStateOf(initialPrice) }
+    var timeout by remember { mutableStateOf(initialTimeout) }
     var rateLimit by remember { mutableStateOf(initialRateLimit) }
     var sharedUsersText by remember { mutableStateOf(initialSharedUsers) }
 
@@ -564,10 +1013,14 @@ private fun PackageEditorDialog(
             shape = RoundedCornerShape(20.dp),
             color = cardBg,
             border = BorderStroke(1.dp, cardBorder),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
         ) {
             Column(
-                modifier = Modifier.padding(18.dp),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = titleColor)
@@ -592,44 +1045,24 @@ private fun PackageEditorDialog(
                 )
 
                 OutlinedTextField(
-                    value = validity,
-                    onValueChange = { validity = it },
-                    label = {
-                        Text(
-                            if (mode == "USER_MANAGER") "الصلاحية (مثال: 30d أو 12h أو 720h)" else "انتهاء الجلسة (مثال: 1d أو 2h)",
-                            color = labelColor,
-                            fontSize = 11.sp
-                        )
-                    },
+                    value = timeout,
+                    onValueChange = { timeout = it },
+                    label = { Text("انتهاء الجلسة (مثال: 1d أو 2h)", color = labelColor, fontSize = 11.sp) },
                     singleLine = true,
                     colors = fieldColors,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                if (mode == "USER_MANAGER") {
-                    OutlinedTextField(
-                        value = price,
-                        onValueChange = { price = it },
-                        label = { Text("سعر الباقة (ريال)", color = labelColor, fontSize = 12.sp) },
-                        singleLine = true,
-                        colors = fieldColors,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                if (!isEdit || mode == "HOTSPOT") {
-                    OutlinedTextField(
-                        value = rateLimit,
-                        onValueChange = { rateLimit = it },
-                        label = { Text("السرعة Rate Limit (مثال: 4M/4M)", color = labelColor, fontSize = 11.sp) },
-                        singleLine = true,
-                        colors = fieldColors,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+                OutlinedTextField(
+                    value = rateLimit,
+                    onValueChange = { rateLimit = it },
+                    label = { Text("السرعة Rate Limit (مثال: 4M/4M)", color = labelColor, fontSize = 11.sp) },
+                    singleLine = true,
+                    colors = fieldColors,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 OutlinedTextField(
                     value = sharedUsersText,
@@ -656,7 +1089,7 @@ private fun PackageEditorDialog(
                         onClick = {
                             if (name.isNotBlank()) {
                                 val shared = sharedUsersText.toIntOrNull()?.coerceAtLeast(1) ?: 1
-                                onSave(name.trim(), validity.trim(), price.trim(), rateLimit.trim(), shared)
+                                onSave(name.trim(), timeout.trim(), rateLimit.trim(), shared)
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),

@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -44,6 +45,7 @@ import com.example.data.model.RouterEntity
 import com.example.ui.ConnectionScreenTab
 import com.example.ui.ScreenTab
 import com.example.ui.TalalProViewModel
+import com.example.ui.dialogs.FeaturedToolsCatalogDialog
 import java.text.DecimalFormat
 
 private val HomeDeepBlue = Color(0xFF0A2E8A)
@@ -57,10 +59,12 @@ private val HomeCrimsonSoft = Color(0xFFEF233C)
 fun DashboardScreen(
     viewModel: TalalProViewModel,
     onOpenDrawer: () -> Unit = {},
+    onOpenBackgroundMonitor: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val activeRouter by viewModel.activeRouter.collectAsState()
     val routers by viewModel.allRouters.collectAsState()
+    val devices by viewModel.allDevices.collectAsState()
     val userManagerUsers by viewModel.userManagerUsers.collectAsState()
     val hotspotUsers by viewModel.hotspotUsers.collectAsState()
     val hotspotActiveSessions by viewModel.hotspotActiveSessions.collectAsState()
@@ -68,6 +72,7 @@ fun DashboardScreen(
     val cardBatches by viewModel.cardBatches.collectAsState()
     val isRefreshingDashboard by viewModel.isRefreshingDashboard.collectAsState()
     val isDarkTheme by viewModel.isDarkTheme.collectAsState()
+    var showFeaturedToolsDialog by remember { mutableStateOf(false) }
 
     val displayRouter = activeRouter ?: routers.firstOrNull()
     val isOnline = displayRouter?.isOnline == true
@@ -515,10 +520,39 @@ fun DashboardScreen(
                         }
                     }
 
-                    // Extra bottom breathing room for floating curved bottom nav bar
-                    Spacer(modifier = Modifier.height(84.dp))
+                    // 8. "الأدوات المميزة" SECTION — ALL APP & SIDE-DRAWER SECTIONS
+                    FeaturedToolsDashboardSection(
+                        routersCount = routers.size,
+                        devicesCount = devices.size,
+                        isDarkTheme = isDarkTheme,
+                        cardBg = cardBg,
+                        cardBorder = cardBorder,
+                        textPrimary = textPrimary,
+                        textSecondary = textSecondary,
+                        onOpenCatalog = { showFeaturedToolsDialog = true },
+                        onNavigateTab = { tab ->
+                            if (tab == ScreenTab.HOTSPOT) {
+                                viewModel.requestedHotspotTabIndex.value = 0
+                            }
+                            viewModel.setTab(tab)
+                        }
+                    )
+
+                    // Extra bottom breathing room for floating curved bottom nav bar & system navigation bar
+                    Spacer(modifier = Modifier.navigationBarsPadding().height(116.dp))
                 }
             }
+        }
+
+        if (showFeaturedToolsDialog) {
+            FeaturedToolsCatalogDialog(
+                viewModel = viewModel,
+                routersCount = routers.size,
+                devicesCount = devices.size,
+                isDarkTheme = isDarkTheme,
+                onOpenBackgroundMonitor = onOpenBackgroundMonitor,
+                onDismiss = { showFeaturedToolsDialog = false }
+            )
         }
     }
 }
@@ -904,12 +938,16 @@ private fun SystemShowcaseBanner(
         border = BorderStroke(1.dp, cardBorder),
         modifier = Modifier
             .fillMaxWidth()
-            .height(62.dp)
+            .heightIn(min = 64.dp)
             .testTag("home_showcase_banner")
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 64.dp)
+        ) {
             // Wave decoration matching the screenshot banner
-            Canvas(modifier = Modifier.fillMaxSize()) {
+            Canvas(modifier = Modifier.matchParentSize()) {
                 val w = size.width
                 val h = size.height
 
@@ -942,8 +980,8 @@ private fun SystemShowcaseBanner(
 
             Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 12.dp),
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -967,8 +1005,10 @@ private fun SystemShowcaseBanner(
                 // Center Text: معاً لنظام ABOTALAL CARDS
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(horizontal = 6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 6.dp)
                 ) {
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         Text(
@@ -1100,12 +1140,13 @@ private fun ServiceGridTile(
         shadowElevation = 4.dp,
         border = BorderStroke(1.dp, borderColor.copy(alpha = 0.65f)),
         modifier = modifier
-            .height(100.dp)
+            .heightIn(min = 104.dp)
             .testTag(testTag)
     ) {
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 104.dp)
                 .background(bgBrush)
         ) {
             if (style == ServiceTileStyle.WHITE_RED_ACCENT) {
@@ -1122,7 +1163,7 @@ private fun ServiceGridTile(
 
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
                     .padding(horizontal = 6.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
@@ -1158,3 +1199,196 @@ private fun ServiceGridTile(
         }
     }
 }
+
+@Composable
+private fun FeaturedToolsDashboardSection(
+    routersCount: Int,
+    devicesCount: Int,
+    isDarkTheme: Boolean,
+    cardBg: Color,
+    cardBorder: Color,
+    textPrimary: Color,
+    textSecondary: Color,
+    onOpenCatalog: () -> Unit,
+    onNavigateTab: (ScreenTab) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Ribbon Header: الأدوات المميزة + عرض الكل
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Surface(
+                onClick = onOpenCatalog,
+                shape = RoundedCornerShape(
+                    topStart = 18.dp,
+                    bottomStart = 18.dp,
+                    topEnd = 6.dp,
+                    bottomEnd = 6.dp
+                ),
+                color = HomeRoyalNavy,
+                shadowElevation = 3.dp,
+                modifier = Modifier.testTag("home_featured_tools_ribbon")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .height(16.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(HomeCrimson)
+                    )
+                    Text(
+                        text = "الأدوات المميزة",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            TextButton(
+                onClick = onOpenCatalog,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("home_featured_tools_view_all")
+            ) {
+                Text(
+                    text = "عرض جميع الأقسام",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isDarkTheme) Color(0xFF93C5FD) else HomeBrightBlue
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.Default.AutoAwesomeMosaic,
+                    contentDescription = "عرض جميع الأقسام",
+                    tint = if (isDarkTheme) Color(0xFF93C5FD) else HomeBrightBlue,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+
+        // Featured Tools Showcase Card
+        Surface(
+            onClick = onOpenCatalog,
+            shape = RoundedCornerShape(18.dp),
+            color = cardBg,
+            border = BorderStroke(1.dp, cardBorder),
+            shadowElevation = 3.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("home_featured_tools_card")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isDarkTheme) Color(0xFF1D3366) else Color(0xFFEFF4FF),
+                            modifier = Modifier.size(42.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Widgets,
+                                    contentDescription = "الأدوات المميزة",
+                                    tint = if (isDarkTheme) Color(0xFF93C5FD) else HomeDeepBlue,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        Column {
+                            Text(
+                                text = "مركز الأدوات والأقسام الشامل",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = textPrimary
+                            )
+                            Text(
+                                text = "وصول سريع لكل أقسام التطبيق والقائمة الجانبية ($routersCount راوتر • $devicesCount جهاز)",
+                                fontSize = 10.sp,
+                                color = textSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = HomeCrimson
+                    ) {
+                        Text(
+                            text = "فتح الكل",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val quickPills = listOf(
+                        Triple("إنشاء الكروت", Icons.Default.AddCard, ScreenTab.ADD_CARDS),
+                        Triple("أدوات خاصة", Icons.Default.Build, ScreenTab.TOOLS),
+                        Triple("المنافذ والترافيك", Icons.Default.SettingsEthernet, ScreenTab.PORTS_AND_DEVICES),
+                        Triple("راوترات MikroTik", Icons.Default.Dns, ScreenTab.ROUTERS),
+                        Triple("الأبراج والأجهزة", Icons.Default.Hub, ScreenTab.DEVICES),
+                        Triple("خريطة الشبكة", Icons.Default.Map, ScreenTab.MAP),
+                        Triple("تليجرام Pro", Icons.Default.AutoAwesome, ScreenTab.ADVANCED_TELEGRAM),
+                        Triple("المساعد الذكي", Icons.Default.SmartToy, ScreenTab.ASSISTANT)
+                    )
+                    quickPills.forEach { (label, icon, tab) ->
+                        AssistChip(
+                            onClick = { onNavigateTab(tab) },
+                            label = {
+                                Text(
+                                    text = label,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = textPrimary
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = label,
+                                    tint = if (isDarkTheme) Color(0xFF93C5FD) else HomeBrightBlue,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("featured_pill_${tab.name.lowercase()}")
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+

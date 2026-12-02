@@ -176,6 +176,11 @@ fun TalalProMainApp(viewModel: TalalProViewModel) {
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
+                            .imePadding()
+                            .then(
+                                if (!showFloatingBottomBar) Modifier.navigationBarsPadding()
+                                else Modifier
+                            )
                     ) {
                         AnimatedContent(
                             targetState = currentTab,
@@ -185,7 +190,8 @@ fun TalalProMainApp(viewModel: TalalProViewModel) {
                             when (tab) {
                                 ScreenTab.DASHBOARD -> DashboardScreen(
                                     viewModel = viewModel,
-                                    onOpenDrawer = { scope.launch { drawerState.open() } }
+                                    onOpenDrawer = { scope.launch { drawerState.open() } },
+                                    onOpenBackgroundMonitor = { showBgMonitorDialog = true }
                                 )
                                 ScreenTab.SERVICES -> ServicesHubScreen(viewModel = viewModel)
                                 ScreenTab.ROUTERS -> RoutersScreen(viewModel = viewModel)

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -177,12 +178,16 @@ fun UserManagerCardsSection(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isCompactHeight = maxHeight < 560.dp
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (isCompactHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
         // 1. Source Filter Dropdown + Quick Router Sync Button
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -532,15 +537,22 @@ fun UserManagerCardsSection(
         }
 
         // 5. Responsive Synced Data Table
+        val tableModifier = if (isCompactHeight) {
+            Modifier
+                .fillMaxWidth()
+                .height(260.dp)
+        } else {
+            Modifier
+                .weight(1f)
+                .heightIn(min = 160.dp)
+                .fillMaxWidth()
+        }
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = cardBg,
             border = BorderStroke(1.dp, cardBorder),
             shadowElevation = if (isDarkTheme) 0.dp else 2.dp,
-            modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 210.dp)
-                .fillMaxWidth()
+            modifier = tableModifier
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 // Header Row
@@ -819,6 +831,7 @@ fun UserManagerCardsSection(
                     Icon(Icons.Default.FirstPage, contentDescription = "الصفحة الأخيرة")
                 }
             }
+        }
         }
     }
 

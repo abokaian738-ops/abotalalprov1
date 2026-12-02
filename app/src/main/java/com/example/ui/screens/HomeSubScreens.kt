@@ -87,12 +87,14 @@ fun ServicesHubScreen(
         Triple("الأنشطة الحديثة", "سجل العمليات والتنبيهات", ScreenTab.ACTIVITY) to Icons.Default.History
     )
 
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .background(bgColor)
             .padding(horizontal = 14.dp),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 100.dp),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 112.dp + navBottom),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
@@ -271,7 +273,7 @@ fun ExpensesAndFinanceScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
                 .padding(horizontal = 14.dp),
-            contentPadding = PaddingValues(vertical = 12.dp),
+            contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
@@ -581,12 +583,16 @@ fun RecentActivityAndReportsScreen(
         containerColor = bgColor,
         modifier = modifier
     ) { paddingValues ->
+        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
                 .padding(horizontal = 14.dp),
-            contentPadding = PaddingValues(top = 12.dp, bottom = 100.dp),
+            contentPadding = PaddingValues(
+                top = 12.dp,
+                bottom = if (isReportsMode) 112.dp + navBottom else 28.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
@@ -933,7 +939,11 @@ fun ProfileAndHelpScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(84.dp))
+            if (!isHelpMode) {
+                Spacer(modifier = Modifier.navigationBarsPadding().height(112.dp))
+            } else {
+                Spacer(modifier = Modifier.height(24.dp))
+            }
         }
     }
 

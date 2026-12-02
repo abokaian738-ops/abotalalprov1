@@ -60,6 +60,8 @@ class NetworkRepository(
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
 
+    val lastUmSyncError = MutableStateFlow<String?>(null)
+
     // Session password cache for routers logged into without "remember password"
     private val sessionPasswords = ConcurrentHashMap<Long, String>()
 
@@ -649,25 +651,30 @@ class NetworkRepository(
 
     suspend fun syncUserManager(router: RouterEntity): Boolean {
         return try {
-            val client = clientFor(router)
-            val connCheck = client.testConnection()
-            if (!connCheck.isSuccess) return false
-
-            val usersRaw = client.getUserManagerUsers()
-            val profilesRaw = client.getUserManagerProfiles()
+            lastUmSyncError.value = null
+            val bundle = clientFor(router).fetchUserManagerSyncBundle()
+            if (!bundle.isSuccess) {
+                lastUmSyncError.value = bundle.errorMessage
+                return false
+            }
 
             userManagerDao.clearUsersForRouter(router.id, router.userId)
             userManagerDao.clearProfilesForRouter(router.id, router.userId)
 
-            val users = usersRaw.map { map ->
+            val users = bundle.users.mapNotNull { map ->
+                val uName = (map["username"] ?: map["name"] ?: "").trim()
+                if (uName.isBlank()) return@mapNotNull null
                 UserManagerUserEntity(
                     userId = router.userId,
                     routerId = router.id,
                     mikrotikId = map[".id"] ?: "",
-                    username = map["name"] ?: map["username"] ?: "user",
+                    username = uName,
                     password = map["password"] ?: "••••",
-                    profile = map["actual-profile"] ?: map["group"] ?: map["profile"] ?: "default",
-                    uptime = map["uptime-used"] ?: map["uptime"] ?: "0s",
+                    profile = (map["actual-profile"]?.takeIf { it.isNotBlank() }
+                        ?: map["group"]?.takeIf { it.isNotBlank() }
+                        ?: map["profile"]?.takeIf { it.isNotBlank() }
+                        ?: "default").trim(),
+                    uptime = map["uptime-used"]?.takeIf { it.isNotBlank() } ?: map["uptime"] ?: "0s",
                     downloadBytes = map["download-used"] ?: map["bytes-out"] ?: "0 MB",
                     uploadBytes = map["upload-used"] ?: map["bytes-in"] ?: "0 MB",
                     timeLeft = map["time-left"] ?: "",
@@ -677,24 +684,38 @@ class NetworkRepository(
             }
             userManagerDao.insertUsers(users)
 
-            val profiles = profilesRaw.mapNotNull { map ->
+            val profiles = bundle.profiles.mapNotNull { map ->
                 val pName = map["name"]?.trim() ?: ""
                 if (pName.isBlank()) null else UserManagerProfileEntity(
                     userId = router.userId,
                     routerId = router.id,
+                    mikrotikId = map[".id"] ?: "",
                     name = pName,
-                    nameForUsers = map["name-for-users"] ?: pName,
-                    price = map["price"] ?: "0",
-                    validity = map["validity"] ?: "30d",
-                    rateLimitRx = map["rate-limit-rx"] ?: "2M",
-                    rateLimitTx = map["rate-limit-tx"] ?: "4M",
-                    sharedUsers = map["shared-users"]?.toIntOrNull() ?: 1
+                    nameForUsers = map["name-for-users"]?.takeIf { it.isNotBlank() } ?: pName,
+                    price = map["price"]?.takeIf { it.isNotBlank() } ?: "0",
+                    validity = map["validity"]?.takeIf { it.isNotBlank() } ?: "unlimited",
+                    startsWhen = map["starts-when"]?.takeIf { it.isNotBlank() } ?: "first-auth",
+                    rateLimitRx = map["rate-limit-rx"] ?: "",
+                    rateLimitTx = map["rate-limit-tx"] ?: "",
+                    rateLimitMinRx = map["rate-limit-min-rx"] ?: "",
+                    rateLimitMinTx = map["rate-limit-min-tx"] ?: "",
+                    rateLimitBurstRx = map["rate-limit-burst-rx"] ?: "",
+                    rateLimitBurstTx = map["rate-limit-burst-tx"] ?: "",
+                    rateLimitPriority = map["rate-limit-priority"] ?: "",
+                    downloadLimit = map["download-limit"] ?: "",
+                    uploadLimit = map["upload-limit"] ?: "",
+                    transferLimit = map["transfer-limit"] ?: "",
+                    uptimeLimit = map["uptime-limit"] ?: "",
+                    limitationName = map["limitation-name"] ?: "",
+                    customer = map["customer"] ?: "",
+                    sharedUsers = map["shared-users"]?.toIntOrNull()?.coerceAtLeast(1) ?: 1
                 )
             }
             userManagerDao.insertProfiles(profiles)
             true
         } catch (e: Exception) {
-            Log.e(tag, "Failed to sync user manager: ${e.javaClass.simpleName}")
+            Log.e(tag, "Failed to sync user manager: ${e.javaClass.simpleName}", e)
+            lastUmSyncError.value = e.localizedMessage ?: "تعذر سحب بيانات اليوزرمانجر"
             false
         }
     }
@@ -1821,6 +1842,23 @@ class NetworkRepository(
         return res
     }
 
+    suspend fun saveUserManagerProfileFull(
+        router: RouterEntity,
+        request: UserManagerProfileRequest,
+        oldName: String? = null
+    ): MikroTikResponse {
+        val res = clientFor(router).saveOrUpdateUserManagerProfileFull(request, oldName)
+        if (res.isSuccess) {
+            addLog(
+                userId = router.userId,
+                action = if (oldName.isNullOrBlank()) "إضافة باقة يوزرمانجر" else "تعديل باقة يوزرمانجر",
+                details = "الباقة [${request.name}] في راوتر [${router.name}]"
+            )
+            syncUserManager(router)
+        }
+        return res
+    }
+
     suspend fun addUserManagerProfileFull(
         router: RouterEntity,
         name: String,
@@ -1829,9 +1867,21 @@ class NetworkRepository(
         rateLimit: String,
         sharedUsers: Int
     ): MikroTikResponse {
-        val res = clientFor(router).addUserManagerProfile(name, validity, price, rateLimit, sharedUsers)
-        if (res.isSuccess) syncUserManager(router)
-        return res
+        val parts = rateLimit.split("/").map { it.trim() }
+        val rx = parts.getOrNull(0).orEmpty()
+        val tx = parts.getOrNull(1) ?: rx
+        return saveUserManagerProfileFull(
+            router = router,
+            request = UserManagerProfileRequest(
+                name = name,
+                nameForUsers = name,
+                validity = validity,
+                price = price,
+                sharedUsers = sharedUsers,
+                rateLimitRx = rx,
+                rateLimitTx = tx
+            )
+        )
     }
 
     suspend fun editUserManagerProfile(
@@ -1842,14 +1892,25 @@ class NetworkRepository(
         price: String,
         sharedUsers: Int
     ): MikroTikResponse {
-        val res = clientFor(router).editUserManagerProfile(oldName, newName, validity, price, sharedUsers)
-        if (res.isSuccess) syncUserManager(router)
-        return res
+        return saveUserManagerProfileFull(
+            router = router,
+            request = UserManagerProfileRequest(
+                name = newName,
+                nameForUsers = newName,
+                validity = validity,
+                price = price,
+                sharedUsers = sharedUsers
+            ),
+            oldName = oldName
+        )
     }
 
     suspend fun deleteUserManagerProfile(router: RouterEntity, profileName: String): MikroTikResponse {
         val res = clientFor(router).deleteUserManagerProfile(profileName)
-        if (res.isSuccess) syncUserManager(router)
+        if (res.isSuccess) {
+            addLog(router.userId, "حذف باقة يوزرمانجر", "تم حذف الباقة [$profileName] من [${router.name}]")
+            syncUserManager(router)
+        }
         return res
     }
 

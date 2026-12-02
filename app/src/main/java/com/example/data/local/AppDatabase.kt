@@ -27,7 +27,7 @@ import com.example.data.model.*
         CardBatchItemEntity::class,
         FinancialRecordEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -278,6 +278,24 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE user_manager_profiles ADD COLUMN mikrotikId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE user_manager_profiles ADD COLUMN startsWhen TEXT NOT NULL DEFAULT 'first-auth'")
+                db.execSQL("ALTER TABLE user_manager_profiles ADD COLUMN rateLimitMinRx TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE user_manager_profiles ADD COLUMN rateLimitMinTx TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE user_manager_profiles ADD COLUMN rateLimitBurstRx TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE user_manager_profiles ADD COLUMN rateLimitBurstTx TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE user_manager_profiles ADD COLUMN rateLimitPriority TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE user_manager_profiles ADD COLUMN downloadLimit TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE user_manager_profiles ADD COLUMN uploadLimit TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE user_manager_profiles ADD COLUMN transferLimit TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE user_manager_profiles ADD COLUMN uptimeLimit TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE user_manager_profiles ADD COLUMN limitationName TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE user_manager_profiles ADD COLUMN customer TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
@@ -288,7 +306,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "talal_pro_database"
                 )
-                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .build()
                 INSTANCE = instance
                 instance
