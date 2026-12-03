@@ -733,6 +733,7 @@ class NetworkRepository(
                 UserManagerUserEntity(
                     userId = router.userId,
                     routerId = router.id,
+                    mikrotikId = res.returnedId ?: "",
                     username = username,
                     password = passwordVal,
                     profile = profile,
@@ -749,8 +750,26 @@ class NetworkRepository(
     }
 
     suspend fun deleteUserManagerCard(router: RouterEntity, userEntity: UserManagerUserEntity): MikroTikResponse {
-        val res = clientFor(router).removeUserManagerUser(if (userEntity.mikrotikId.isNotBlank()) userEntity.mikrotikId else userEntity.username)
-        userManagerDao.deleteUser(userEntity)
+        val res = clientFor(router).removeUserManagerUser(
+            identifier = userEntity.mikrotikId.ifBlank { userEntity.username },
+            usernameHint = userEntity.username
+        )
+        if (res.isSuccess) {
+            userManagerDao.deleteUser(userEntity)
+            userManagerDao.deleteUserByRouterAndKey(router.id, userEntity.mikrotikId, userEntity.username)
+            addLog(
+                userId = router.userId,
+                action = "حذف كرت يوزرمانجر",
+                details = "تم حذف الكرت [${userEntity.username}] من راوتر [${router.name}]"
+            )
+        } else {
+            addLog(
+                userId = router.userId,
+                action = "حذف كرت يوزرمانجر",
+                details = "تعذر حذف الكرت [${userEntity.username}] من [${router.name}]: ${res.errorMessage ?: "خطأ"}",
+                isSuccess = false
+            )
+        }
         return res
     }
 
@@ -783,7 +802,7 @@ class NetworkRepository(
         enable: Boolean
     ): MikroTikResponse {
         val targetId = if (userEntity.mikrotikId.isNotBlank()) userEntity.mikrotikId else userEntity.username
-        val res = clientFor(router).toggleUserManagerUser(targetId, enable)
+        val res = clientFor(router).toggleUserManagerUser(targetId, enable, userEntity.username)
         if (res.isSuccess) {
             val updated = userEntity.copy(isDisabled = !enable)
             userManagerDao.updateUser(updated)
@@ -798,7 +817,7 @@ class NetworkRepository(
         newProfile: String
     ): MikroTikResponse {
         val targetId = if (userEntity.mikrotikId.isNotBlank()) userEntity.mikrotikId else userEntity.username
-        val res = clientFor(router).changeUserManagerProfile(targetId, newProfile)
+        val res = clientFor(router).changeUserManagerProfile(targetId, newProfile, userEntity.username)
         if (res.isSuccess) {
             val updated = userEntity.copy(profile = newProfile)
             userManagerDao.updateUser(updated)
@@ -847,10 +866,13 @@ class NetworkRepository(
         router: RouterEntity,
         cards: List<UserManagerUserEntity>
     ): Pair<Int, MikroTikResponse> {
-        val ids = cards.map { it.mikrotikId.ifBlank { it.username } }
-        val (count, res) = clientFor(router).batchRemoveUserManagerUsers(ids)
+        val targets = cards.map { it.mikrotikId to it.username }
+        val (count, res) = clientFor(router).batchRemoveUserManagerUsersWithUsernames(targets)
         if (count > 0 || res.isSuccess) {
-            cards.forEach { userManagerDao.deleteUser(it) }
+            cards.forEach { card ->
+                userManagerDao.deleteUser(card)
+                userManagerDao.deleteUserByRouterAndKey(router.id, card.mikrotikId, card.username)
+            }
             addLog(router.userId, "حذف جماعي للكروت", "تم حذف $count كرت يوزرمانجر من [${router.name}]")
             syncUserManager(router)
         }
@@ -1976,6 +1998,93 @@ class NetworkRepository(
             res.isSuccess
         )
         return res
+    }
+
+    suspend fun inspectHotspotLoginPageEnv(router: RouterEntity, remoteDirFilter: String = ""): HotspotRouterEnvSnapshot =
+        clientFor(router).inspectHotspotLoginPageEnvironment(remoteDirFilter)
+
+    suspend fun enableRouterFtpService(router: RouterEntity, desiredPort: Int? = null): MikroTikResponse {
+        val res = clientFor(router).enableFtpServiceForHotspotUpload(desiredPort)
+        addLog(
+            router.userId,
+            "تفعيل خدمة FTP",
+            "راوتر [${router.name}]: ${if (res.isSuccess) "تم تفعيل FTP بنجاح" else res.errorMessage ?: "فشل"}",
+            res.isSuccess
+        )
+        return res
+    }
+
+    suspend fun removeRouterHotspotFile(router: RouterEntity, fileIdOrName: String): MikroTikResponse {
+        val res = clientFor(router).removeRouterHotspotFile(fileIdOrName)
+        addLog(
+            router.userId,
+            "حذف ملف صفحة الدخول",
+            "راوتر [${router.name}] - ملف [$fileIdOrName]",
+            res.isSuccess
+        )
+        return res
+    }
+
+    suspend fun uploadAndActivateHotspotLoginPage(
+        router: RouterEntity,
+        localDir: java.io.File,
+        remoteHtmlDir: String,
+        customFtpPort: Int?,
+        activateAfterUpload: Boolean,
+        onProgress: (HotspotFtpUploadProgress) -> Unit
+    ): HotspotFtpUploadResult {
+        val client = clientFor(router)
+        val env = client.inspectHotspotLoginPageEnvironment(remoteHtmlDir)
+        var targetPort = customFtpPort?.takeIf { it in 1..65535 } ?: env.ftpPort.takeIf { it in 1..65535 } ?: 21
+
+        if (env.isSuccess && !env.ftpEnabled) {
+            val enabledRes = client.enableFtpServiceForHotspotUpload(customFtpPort)
+            if (!enabledRes.isSuccess) {
+                return HotspotFtpUploadResult(
+                    isSuccess = false,
+                    uploadedCount = 0,
+                    totalCount = 0,
+                    errorMessage = "خدمة FTP معطلة على الراوتر وتعذر تفعيلها تلقائياً: ${enabledRes.errorMessage ?: ""}"
+                )
+            }
+            if (customFtpPort == null && env.ftpPort in 1..65535) {
+                targetPort = env.ftpPort
+            }
+        }
+
+        val uploadRes = MikroTikFtpUploader.uploadDirectory(
+            host = router.host,
+            ftpPort = targetPort,
+            username = router.username,
+            password = router.password,
+            remoteDir = remoteHtmlDir,
+            localRootDir = localDir,
+            onProgress = onProgress
+        )
+
+        if (uploadRes.uploadedCount > 0 && activateAfterUpload) {
+            val dirSetRes = client.setHotspotHtmlDirectory(remoteHtmlDir)
+            if (!dirSetRes.isSuccess && uploadRes.isSuccess) {
+                addLog(
+                    router.userId,
+                    "رفع صفحة الدخول",
+                    "تم رفع ${uploadRes.uploadedCount} ملف إلى [$remoteHtmlDir] ولكن تعذر تعيين المسار تلقائياً",
+                    false
+                )
+                return uploadRes.copy(
+                    isSuccess = false,
+                    errorMessage = "تم رفع ${uploadRes.uploadedCount} ملف، لكن تعذر تعيين html-directory: ${dirSetRes.errorMessage ?: ""}"
+                )
+            }
+        }
+
+        addLog(
+            router.userId,
+            "رفع صفحة دخول الهوتسبوت",
+            "راوتر [${router.name}] • مسار [$remoteHtmlDir] • مرفوع ${uploadRes.uploadedCount}/${uploadRes.totalCount}",
+            uploadRes.isSuccess
+        )
+        return uploadRes
     }
 
     // ================= PRO DIAGNOSTIC TOOLS (UM SETUP, SCRIPTS, LIVE INTERFACES & BTEST) =================

@@ -1,12 +1,12 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -21,10 +21,13 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import kotlinx.coroutines.delay
 
 @Composable
@@ -75,28 +78,21 @@ fun SplashScreen(
                 .alpha(alphaAnim.value)
                 .padding(24.dp)
         ) {
-            // Glowing circular logo container
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(110.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            listOf(
-                                Color(0xFF38BDF8),
-                                Color(0xFF0284C7),
-                                Color(0xFF0369A1)
-                            )
-                        )
-                    )
-                    .shadow(24.dp, CircleShape, spotColor = Color(0xFF38BDF8))
+            // Official ABOTALAL CARDS brand logo container
+            Surface(
+                shape = RoundedCornerShape(30.dp),
+                color = Color.White,
+                border = androidx.compose.foundation.BorderStroke(2.dp, Color(0xFF38BDF8).copy(alpha = 0.7f)),
+                shadowElevation = 18.dp,
+                modifier = Modifier.size(132.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.Router,
+                Image(
+                    painter = painterResource(id = R.drawable.app_logo_img),
                     contentDescription = "ABOTALAL CARDS Logo",
-                    tint = Color.White,
-                    modifier = Modifier.size(56.dp)
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(6.dp)
                 )
             }
 

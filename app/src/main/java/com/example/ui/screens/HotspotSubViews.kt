@@ -382,139 +382,15 @@ fun HotspotAccountsSubView(
 fun HotspotLoginPageSubView(
     viewModel: TalalProViewModel,
     router: RouterEntity?,
+    profiles: List<HotspotProfileEntity> = emptyList(),
     isDarkTheme: Boolean
 ) {
-    val cardBg = if (isDarkTheme) Color(0xFF13203C) else Color.White
-    val cardBorder = if (isDarkTheme) Color(0xFF23355A) else Color(0xFFE2E8F0)
-    val innerBg = if (isDarkTheme) Color(0xFF0F1A33) else Color(0xFFF8FAFF)
-    val titleColor = if (isDarkTheme) Color.White else Color(0xFF071E66)
-    val subtitleColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
-    val accentBlue = if (isDarkTheme) Color(0xFF60A5FA) else SysBrightBlue
-
-    var htmlDir by remember { mutableStateOf("flash/hotspot") }
-    var hotspotProfilesRaw by remember { mutableStateOf<List<Map<String, String>>>(emptyList()) }
-    var isLoadingProfiles by remember { mutableStateOf(false) }
-
-    fun refreshHotspotServerProfiles() {
-        if (router == null) return
-        isLoadingProfiles = true
-        viewModel.executeSpecialToolCommand(router, "/ip/hotspot/profile/print") { res ->
-            if (res.isSuccess) {
-                hotspotProfilesRaw = res.results
-                res.results.firstOrNull()?.get("html-directory")?.takeIf { it.isNotBlank() }?.let {
-                    htmlDir = it
-                }
-            }
-            isLoadingProfiles = false
-        }
-    }
-
-    LaunchedEffect(router?.id) {
-        refreshHotspotServerProfiles()
-    }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                border = BorderStroke(1.dp, cardBorder),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Surface(shape = RoundedCornerShape(10.dp), color = accentBlue.copy(alpha = 0.14f), modifier = Modifier.size(38.dp)) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.Web, contentDescription = null, tint = accentBlue)
-                            }
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("إعدادات صفحة الدخول (Login HTML)", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = titleColor)
-                            Text("تحديد مجلد ملفات صفحة الدخول في سيرفرات الهوتسبوت", fontSize = 11.sp, color = subtitleColor)
-                        }
-                    }
-
-                    OutlinedTextField(
-                        value = htmlDir,
-                        onValueChange = { htmlDir = it },
-                        label = { Text("مسار مجلد HTML (مثال: flash/hotspot)") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        listOf("hotspot", "flash/hotspot", "flash/login").forEach { preset ->
-                            SuggestionChip(
-                                onClick = { htmlDir = preset },
-                                label = { Text(preset, fontSize = 10.sp) },
-                                modifier = Modifier.heightIn(min = 40.dp)
-                            )
-                        }
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(
-                            onClick = { refreshHotspotServerProfiles() },
-                            enabled = !isLoadingProfiles && router != null,
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                        ) {
-                            Text("قراءة من الراوتر", fontSize = 12.sp, color = titleColor)
-                        }
-                        Button(
-                            onClick = { viewModel.setHotspotHtmlDirectory(router, htmlDir) },
-                            enabled = router != null && htmlDir.isNotBlank(),
-                            colors = ButtonDefaults.buttonColors(containerColor = SysDeepBlue),
-                            modifier = Modifier.weight(1.2f).heightIn(min = 48.dp)
-                        ) {
-                            Text("تطبيق المسار الآن", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            Text("بروفايلات سيرفر الهوتسبوت الحالية (${hotspotProfilesRaw.size})", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = titleColor)
-        }
-
-        if (isLoadingProfiles) {
-            item {
-                Box(modifier = Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = accentBlue)
-                }
-            }
-        } else if (hotspotProfilesRaw.isEmpty()) {
-            item {
-                Card(colors = CardDefaults.cardColors(containerColor = cardBg), border = BorderStroke(1.dp, cardBorder), shape = RoundedCornerShape(14.dp)) {
-                    Text(
-                        text = "اضغط 'قراءة من الراوتر' لعرض مسارات صفحات الدخول الحالية على المايكروتيك.",
-                        fontSize = 12.sp,
-                        color = subtitleColor,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(20.dp)
-                    )
-                }
-            }
-        } else {
-            items(hotspotProfilesRaw) { row ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = cardBg),
-                    border = BorderStroke(1.dp, cardBorder),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(row["name"] ?: "hsprof", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = titleColor)
-                        Text("مجلد الصفحة: ${row["html-directory"] ?: "غير محدد"}", fontSize = 11.sp, color = accentBlue)
-                        Text("عنوان DNS: ${row["dns-name"] ?: "-"} • IP: ${row["hotspot-address"] ?: "-"}", fontSize = 11.sp, color = subtitleColor)
-                    }
-                }
-            }
-        }
-    }
+    HotspotLoginPageStudio(
+        viewModel = viewModel,
+        router = router,
+        profiles = profiles,
+        isDarkTheme = isDarkTheme
+    )
 }
 
 @Composable

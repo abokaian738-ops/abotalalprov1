@@ -958,6 +958,10 @@ class TalalProViewModel(
         snackbarMessage.value = null
     }
 
+    fun showMessage(message: String) {
+        snackbarMessage.value = message
+    }
+
     // ================= USER MANAGER ACTIONS =================
 
     fun selectUserManagerRouter(router: RouterEntity?) {
@@ -1083,11 +1087,17 @@ class TalalProViewModel(
 
     fun deleteUserManagerCard(router: RouterEntity, userEntity: UserManagerUserEntity) {
         viewModelScope.launch {
-            val res = repository.deleteUserManagerCard(router, userEntity)
-            if (res.isSuccess) {
-                snackbarMessage.value = "تم حذف الكرت من الراوتر بنجاح ✓"
-            } else {
-                snackbarMessage.value = "تم حذف الكرت محلياً"
+            isSyncingUserManager.value = true
+            try {
+                val res = repository.deleteUserManagerCard(router, userEntity)
+                if (res.isSuccess) {
+                    snackbarMessage.value = "تم حذف الكرت [${userEntity.username}] من الراوتر بنجاح ✓"
+                    repository.syncUserManager(router)
+                } else {
+                    snackbarMessage.value = "فشل حذف الكرت [${userEntity.username}]: ${res.errorMessage ?: "تأكد من الاتصال بالراوتر"}"
+                }
+            } finally {
+                isSyncingUserManager.value = false
             }
         }
     }
@@ -4091,6 +4101,112 @@ class TalalProViewModel(
             } else {
                 "⚠️ ${res.errorMessage ?: "تعذر التعديل"}"
             }
+        }
+    }
+
+    fun inspectHotspotLoginPageEnv(
+        router: RouterEntity?,
+        remoteDirFilter: String = "",
+        onComplete: (com.example.data.mikrotik.HotspotRouterEnvSnapshot) -> Unit
+    ) {
+        val target = router ?: activeRouter.value ?: allRouters.value.firstOrNull()
+        if (target == null) {
+            onComplete(
+                com.example.data.mikrotik.HotspotRouterEnvSnapshot(
+                    isSuccess = false,
+                    errorMessage = "يرجى اختيار راوتر أولاً"
+                )
+            )
+            return
+        }
+        viewModelScope.launch {
+            onComplete(repository.inspectHotspotLoginPageEnv(target, remoteDirFilter))
+        }
+    }
+
+    fun enableRouterFtpService(
+        router: RouterEntity?,
+        desiredPort: Int? = null,
+        onComplete: (MikroTikResponse) -> Unit = {}
+    ) {
+        val target = router ?: activeRouter.value ?: allRouters.value.firstOrNull()
+        if (target == null) {
+            snackbarMessage.value = "يرجى اختيار راوتر أولاً"
+            onComplete(MikroTikResponse(isSuccess = false, errorMessage = "يرجى اختيار راوتر أولاً"))
+            return
+        }
+        viewModelScope.launch {
+            val res = repository.enableRouterFtpService(target, desiredPort)
+            snackbarMessage.value = if (res.isSuccess) {
+                "تم تفعيل خدمة FTP في [${target.name}] بنجاح ✓"
+            } else {
+                "⚠️ ${res.errorMessage ?: "تعذر تفعيل خدمة FTP"}"
+            }
+            onComplete(res)
+        }
+    }
+
+    fun removeRouterHotspotFile(
+        router: RouterEntity?,
+        fileIdOrName: String,
+        onComplete: (MikroTikResponse) -> Unit
+    ) {
+        val target = router ?: activeRouter.value ?: allRouters.value.firstOrNull()
+        if (target == null) {
+            onComplete(MikroTikResponse(isSuccess = false, errorMessage = "يرجى اختيار راوتر أولاً"))
+            return
+        }
+        viewModelScope.launch {
+            val res = repository.removeRouterHotspotFile(target, fileIdOrName)
+            snackbarMessage.value = if (res.isSuccess) {
+                "تم حذف الملف من الراوتر ✓"
+            } else {
+                "⚠️ ${res.errorMessage ?: "تعذر حذف الملف"}"
+            }
+            onComplete(res)
+        }
+    }
+
+    fun uploadAndActivateHotspotLoginPage(
+        router: RouterEntity?,
+        localDir: java.io.File,
+        remoteHtmlDir: String,
+        customFtpPort: Int?,
+        activateAfterUpload: Boolean,
+        onProgress: (com.example.data.mikrotik.HotspotFtpUploadProgress) -> Unit,
+        onComplete: (com.example.data.mikrotik.HotspotFtpUploadResult) -> Unit
+    ) {
+        val target = router ?: activeRouter.value ?: allRouters.value.firstOrNull()
+        if (target == null) {
+            val err = com.example.data.mikrotik.HotspotFtpUploadResult(
+                isSuccess = false,
+                uploadedCount = 0,
+                totalCount = 0,
+                errorMessage = "يرجى اختيار راوتر أولاً"
+            )
+            snackbarMessage.value = err.errorMessage
+            onComplete(err)
+            return
+        }
+        viewModelScope.launch {
+            val res = repository.uploadAndActivateHotspotLoginPage(
+                router = target,
+                localDir = localDir,
+                remoteHtmlDir = remoteHtmlDir,
+                customFtpPort = customFtpPort,
+                activateAfterUpload = activateAfterUpload,
+                onProgress = onProgress
+            )
+            snackbarMessage.value = if (res.isSuccess) {
+                if (activateAfterUpload) {
+                    "تم رفع ${res.uploadedCount} ملف وتفعيل صفحة الدخول على [$remoteHtmlDir] ✓"
+                } else {
+                    "تم رفع ${res.uploadedCount} ملف إلى [$remoteHtmlDir] ✓"
+                }
+            } else {
+                "⚠️ ${res.errorMessage ?: "تعذر رفع صفحة الدخول"}"
+            }
+            onComplete(res)
         }
     }
 

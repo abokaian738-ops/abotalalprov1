@@ -1006,3 +1006,233 @@ internal fun MikroTikApiClient.pushUserManagerBatchOnConnectedSocket(
     } else null
     return Pair(addedCount, friendlyErr)
 }
+
+internal data class UmResolvedIdentity(
+    val realId: String?,
+    val realUsername: String,
+    val confirmedAbsent: Boolean = false
+)
+
+internal fun MikroTikApiClient.resolveUmUserIdentityCompat(
+    inStream: InputStream,
+    outStream: OutputStream,
+    isV7: Boolean,
+    mikrotikId: String,
+    usernameHint: String
+): UmResolvedIdentity {
+    val userPrefix = if (isV7) "/user-manager/user" else "/tool/user-manager/user"
+    val cleanId = mikrotikId.trim()
+    val cleanName = usernameHint.trim()
+
+    if (cleanId.startsWith("*")) {
+        val byId = executeCommand(inStream, outStream, listOf("$userPrefix/print", "?.id=$cleanId"))
+        val row = byId.results.firstOrNull()
+        if (row != null) {
+            val resolvedName = (row["name"] ?: row["username"] ?: cleanName).trim()
+            return UmResolvedIdentity(realId = row[".id"] ?: cleanId, realUsername = resolvedName)
+        }
+    }
+
+    val searchTarget = cleanName.ifBlank { cleanId }
+    if (searchTarget.isNotBlank()) {
+        val primaryQuery = if (isV7) "?name=$searchTarget" else "?username=$searchTarget"
+        val byName = executeCommand(inStream, outStream, listOf("$userPrefix/print", primaryQuery))
+        val row = byName.results.firstOrNull()
+        if (row != null && !row[".id"].isNullOrBlank()) {
+            val resolvedName = (row["name"] ?: row["username"] ?: searchTarget).trim()
+            return UmResolvedIdentity(realId = row[".id"], realUsername = resolvedName)
+        }
+
+        val secondaryQuery = if (isV7) "?username=$searchTarget" else "?name=$searchTarget"
+        val byAlt = executeCommand(inStream, outStream, listOf("$userPrefix/print", secondaryQuery))
+        val altRow = byAlt.results.firstOrNull()
+        if (altRow != null && !altRow[".id"].isNullOrBlank()) {
+            val resolvedName = (altRow["name"] ?: altRow["username"] ?: searchTarget).trim()
+            return UmResolvedIdentity(realId = altRow[".id"], realUsername = resolvedName)
+        }
+    }
+
+    // Full print fallback to handle case differences or query syntax quirks
+    val allRes = executeCommand(inStream, outStream, listOf("$userPrefix/print"))
+    if (allRes.isSuccess) {
+        val matched = allRes.results.firstOrNull { row ->
+            val rId = row[".id"]?.trim().orEmpty()
+            val rName = row["name"]?.trim().orEmpty()
+            val rUser = row["username"]?.trim().orEmpty()
+            (cleanId.isNotBlank() && (rId.equals(cleanId, true) || rName.equals(cleanId, true) || rUser.equals(cleanId, true))) ||
+                (cleanName.isNotBlank() && (rName.equals(cleanName, true) || rUser.equals(cleanName, true)))
+        }
+        if (matched != null && !matched[".id"].isNullOrBlank()) {
+            val resolvedName = (matched["name"] ?: matched["username"] ?: cleanName).trim()
+            return UmResolvedIdentity(realId = matched[".id"], realUsername = resolvedName)
+        }
+        return UmResolvedIdentity(realId = null, realUsername = searchTarget, confirmedAbsent = true)
+    }
+
+    return UmResolvedIdentity(
+        realId = cleanId.takeIf { it.isNotBlank() } ?: searchTarget.takeIf { it.isNotBlank() },
+        realUsername = searchTarget,
+        confirmedAbsent = false
+    )
+}
+
+private fun MikroTikApiClient.removeSingleUmUserWithFallbacks(
+    inStream: InputStream,
+    outStream: OutputStream,
+    isV7: Boolean,
+    realId: String,
+    realUsername: String
+): MikroTikResponse {
+    val userPrefix = if (isV7) "/user-manager/user" else "/tool/user-manager/user"
+    var res = executeCommand(inStream, outStream, listOf("$userPrefix/remove", "=.id=$realId"))
+    if (res.isSuccess) return res
+
+    if (!isV7) {
+        val numRes = executeCommand(inStream, outStream, listOf("$userPrefix/remove", "=numbers=$realId"))
+        if (numRes.isSuccess) return numRes
+    }
+
+    // Clean sessions / user-profile links that may block removal on some RouterOS versions
+    val targetName = realUsername.trim()
+    if (targetName.isNotBlank()) {
+        val sessPrefix = if (isV7) "/user-manager/session" else "/tool/user-manager/session"
+        val sessions = executeCommand(inStream, outStream, listOf("$sessPrefix/print", "?user=$targetName")).results
+        for (s in sessions) {
+            val sid = s[".id"] ?: continue
+            executeCommand(inStream, outStream, listOf("$sessPrefix/remove", "=.id=$sid"))
+        }
+        if (isV7) {
+            val userProfiles = executeCommand(inStream, outStream, listOf("/user-manager/user-profile/print", "?user=$targetName")).results
+            for (up in userProfiles) {
+                val upId = up[".id"] ?: continue
+                executeCommand(inStream, outStream, listOf("/user-manager/user-profile/remove", "=.id=$upId"))
+            }
+        }
+    }
+
+    res = executeCommand(inStream, outStream, listOf("$userPrefix/remove", "=.id=$realId"))
+    if (res.isSuccess) return res
+
+    // Verify if the item is actually already gone despite trap message
+    val checkRes = executeCommand(inStream, outStream, listOf("$userPrefix/print", "?.id=$realId"))
+    if (checkRes.isSuccess && checkRes.results.isEmpty()) {
+        return MikroTikResponse(isSuccess = true)
+    }
+
+    return MikroTikResponse(
+        isSuccess = false,
+        errorMessage = ArabicLogTranslator.translateAppErrorToArabic(res.errorMessage ?: "تعذر حذف الكرت من الراوتر")
+    )
+}
+
+suspend fun MikroTikApiClient.removeUserManagerUserCompat(
+    mikrotikId: String,
+    usernameHint: String = ""
+): MikroTikResponse = withContext(Dispatchers.IO) {
+    var socket: Socket? = null
+    try {
+        socket = createSocket()
+        val inStream = DataInputStream(socket.getInputStream())
+        val outStream = DataOutputStream(socket.getOutputStream())
+        val login = performLogin(inStream, outStream)
+        if (!login.isSuccess) return@withContext login
+
+        val engine = detectUmEngine(inStream, outStream)
+        if (engine.mode == UmEngineMode.UNAVAILABLE) {
+            return@withContext MikroTikResponse(isSuccess = false, errorMessage = engine.errorReason)
+        }
+
+        val isV7 = engine.mode == UmEngineMode.V7_MODERN
+        val identity = resolveUmUserIdentityCompat(inStream, outStream, isV7, mikrotikId, usernameHint)
+        if (identity.confirmedAbsent) {
+            return@withContext MikroTikResponse(isSuccess = true)
+        }
+        val realId = identity.realId
+            ?: return@withContext MikroTikResponse(
+                isSuccess = false,
+                errorMessage = "تعذر العثور على الكرت [${usernameHint.ifBlank { mikrotikId }}] في الراوتر"
+            )
+
+        removeSingleUmUserWithFallbacks(inStream, outStream, isV7, realId, identity.realUsername)
+    } catch (e: Exception) {
+        MikroTikResponse(isSuccess = false, errorMessage = ArabicLogTranslator.translateAppErrorToArabic(e.localizedMessage))
+    } finally {
+        try { socket?.close() } catch (_: Exception) {}
+    }
+}
+
+suspend fun MikroTikApiClient.batchRemoveUserManagerUsersCompat(
+    targets: List<Pair<String, String>>
+): Pair<Int, MikroTikResponse> = withContext(Dispatchers.IO) {
+    if (targets.isEmpty()) return@withContext 0 to MikroTikResponse(isSuccess = true)
+    var socket: Socket? = null
+    try {
+        socket = createSocket()
+        val inStream = DataInputStream(socket.getInputStream())
+        val outStream = DataOutputStream(socket.getOutputStream())
+        val login = performLogin(inStream, outStream)
+        if (!login.isSuccess) return@withContext 0 to login
+
+        val engine = detectUmEngine(inStream, outStream)
+        if (engine.mode == UmEngineMode.UNAVAILABLE) {
+            return@withContext 0 to MikroTikResponse(isSuccess = false, errorMessage = engine.errorReason)
+        }
+
+        val isV7 = engine.mode == UmEngineMode.V7_MODERN
+        val userPrefix = if (isV7) "/user-manager/user" else "/tool/user-manager/user"
+        val printRes = executeCommand(inStream, outStream, listOf("$userPrefix/print"))
+        if (!printRes.isSuccess) {
+            return@withContext 0 to MikroTikResponse(
+                isSuccess = false,
+                errorMessage = ArabicLogTranslator.translateAppErrorToArabic(printRes.errorMessage ?: "تعذر قراءة كروت اليوزرمانجر")
+            )
+        }
+
+        val byId = mutableMapOf<String, Pair<String, String>>()
+        val byLowerName = mutableMapOf<String, Pair<String, String>>()
+        for (row in printRes.results) {
+            val rId = row[".id"]?.trim().orEmpty()
+            val rName = (row["name"] ?: row["username"] ?: "").trim()
+            val rUser = (row["username"] ?: row["name"] ?: "").trim()
+            if (rId.isNotBlank()) {
+                val entry = rId to rName.ifBlank { rUser }
+                byId[rId.lowercase(Locale.US)] = entry
+                if (rName.isNotBlank()) byLowerName[rName.lowercase(Locale.US)] = entry
+                if (rUser.isNotBlank()) byLowerName[rUser.lowercase(Locale.US)] = entry
+            }
+        }
+
+        var removed = 0
+        var lastErr: String? = null
+        for ((mId, uName) in targets) {
+            val cleanId = mId.trim()
+            val cleanUser = uName.trim()
+            val resolved = (if (cleanId.isNotBlank()) byId[cleanId.lowercase(Locale.US)] else null)
+                ?: (if (cleanUser.isNotBlank()) byLowerName[cleanUser.lowercase(Locale.US)] else null)
+                ?: (if (cleanId.isNotBlank()) byLowerName[cleanId.lowercase(Locale.US)] else null)
+
+            if (resolved == null) {
+                // Router print succeeded and card is no longer present on MikroTik
+                removed++
+                continue
+            }
+
+            val (realId, realName) = resolved
+            val res = removeSingleUmUserWithFallbacks(inStream, outStream, isV7, realId, realName)
+            if (res.isSuccess) {
+                removed++
+            } else {
+                lastErr = res.errorMessage
+            }
+        }
+
+        val errMsg = if (removed == 0) {
+            ArabicLogTranslator.translateAppErrorToArabic(lastErr ?: "تعذر حذف الكروت من الراوتر")
+        } else null
+        removed to MikroTikResponse(isSuccess = removed > 0, errorMessage = errMsg)
+    } catch (e: Exception) {
+        0 to MikroTikResponse(isSuccess = false, errorMessage = ArabicLogTranslator.translateAppErrorToArabic(e.localizedMessage))
+    } finally {
+        try { socket?.close() } catch (_: Exception) {}
+    }
+}

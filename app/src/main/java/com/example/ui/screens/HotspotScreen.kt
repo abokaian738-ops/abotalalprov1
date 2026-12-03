@@ -449,6 +449,7 @@ fun HotspotScreen(
                             HotspotLoginPageSubView(
                                 viewModel = viewModel,
                                 router = selectedRouter,
+                                profiles = profiles,
                                 isDarkTheme = isDarkTheme
                             )
                         }

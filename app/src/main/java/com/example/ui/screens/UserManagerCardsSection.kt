@@ -681,7 +681,13 @@ fun UserManagerCardsSection(
                                         IconButton(onClick = { onRenewCard(card) }, modifier = Modifier.size(36.dp)) {
                                             Icon(Icons.Default.Autorenew, contentDescription = "تجديد", tint = SysBrightBlue, modifier = Modifier.size(17.dp))
                                         }
-                                        IconButton(onClick = { onDeleteCard(card) }, modifier = Modifier.size(36.dp)) {
+                                        IconButton(
+                                            onClick = {
+                                                selectedIds = selectedIds - card.id
+                                                onDeleteCard(card)
+                                            },
+                                            modifier = Modifier.size(36.dp)
+                                        ) {
                                             Icon(Icons.Default.Delete, contentDescription = "حذف", tint = SysCrimson, modifier = Modifier.size(17.dp))
                                         }
                                     }
@@ -968,7 +974,10 @@ fun UserManagerCardsSection(
             onChangeProfile = { onChangeProfile(card) },
             onRenew = { onRenewCard(card) },
             onToggle = { onToggleCard(card, card.isDisabled) },
-            onDelete = { onDeleteCard(card) }
+            onDelete = {
+                selectedIds = selectedIds - card.id
+                onDeleteCard(card)
+            }
         )
     }
 }

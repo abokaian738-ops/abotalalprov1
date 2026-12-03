@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,10 +37,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import com.example.R
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -499,27 +503,22 @@ private fun ConnectionBrandHeader(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        // Glowing Router Icon Box
+                        // Brand Logo Box
                         Surface(
                             shape = RoundedCornerShape(13.dp),
-                            color = DeepRoyalBlue,
-                            border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.85f)),
+                            color = Color.White,
+                            border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.9f)),
                             shadowElevation = 6.dp,
-                            modifier = Modifier.size(46.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.background(
-                                    Brush.verticalGradient(listOf(BrightRoyalBlue, DeepRoyalBlue))
-                                )
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Router,
-                                    contentDescription = "ABOTALAL CARDS",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(26.dp)
-                                )
-                            }
+                            Image(
+                                painter = painterResource(id = R.drawable.app_logo_img),
+                                contentDescription = "ABOTALAL CARDS",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(2.dp)
+                            )
                         }
 
                         // Brand Name: ABOTALAL CARDS

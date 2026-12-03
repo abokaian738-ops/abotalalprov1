@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -25,9 +26,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -1030,13 +1033,20 @@ fun AboutAppDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = SubDeepBlue,
-                    modifier = Modifier.size(56.dp)
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color.White,
+                    border = BorderStroke(1.5.dp, SubBrightBlue.copy(alpha = 0.25f)),
+                    shadowElevation = 4.dp,
+                    modifier = Modifier.size(84.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Router, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
-                    }
+                    Image(
+                        painter = painterResource(id = R.drawable.app_logo_img),
+                        contentDescription = "ABOTALAL CARDS Logo",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(4.dp)
+                    )
                 }
                 Text("ABOTALAL CARDS", fontSize = 19.sp, fontWeight = FontWeight.Black, color = SubDeepBlue)
                 Text("الإصدار v3.0 • com.abotalalcardspro.app", fontSize = 11.sp, color = Color(0xFF64748B))

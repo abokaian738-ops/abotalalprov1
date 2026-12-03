@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta http-equiv="refresh" content="2; url=$(link-status)">
+  <title>تم الدخول بنجاح | شبكة الأمير نت</title>
+  <link rel="stylesheet" href="style.css">
+  <script>
+    function startRedirect() {
+      setTimeout(function() {
+        location.href = "$(link-status)";
+      }, 2000);
+    }
+  </script>
+</head>
+<body onload="startRedirect()">
+
+  <div class="hs-header" style="padding-bottom:34px;">
+    <h1 class="hs-title">أهلاً وسهلاً بكم</h1>
+    <p class="hs-welcome">شبكة شبكة الأمير نت</p>
+  </div>
+
+  <div class="hs-container">
+    <div class="box-card" style="text-align:center; padding:24px 18px;">
+      <div style="font-size:42px; line-height:1; margin-bottom:8px;">🎉</div>
+      <h3 style="margin:0 0 4px 0; font-size:16.5px; color:var(--primary); font-weight:900;">تم تسجيل الدخول بنجاح!</h3>
+      <p style="font-size:12.5px; color:#334155; font-weight:700; margin:0 0 10px 0;">أهلاً بك <strong>$(username)</strong>، تم تفعيل اتصالك بالإنترنت.</p>
+      
+      <div class="spinner"></div>
+      <p style="font-size:11px; color:#64748b; margin:4px 0 14px 0;">جارِ تحويلك تلقائياً لصفحة معرفة الرصيد والحالة...</p>
+
+      <a href="$(link-status)" class="btn-submit" style="padding:10px 16px; font-size:12.5px;">الانتقال لصفحة الرصيد الآن ↗</a>
+    </div>
+
+    
+    <div class="box-card" style="background: linear-gradient(135deg, #090d16, #131b2e); border: 1.5px solid var(--primary); text-align: center;">
+      <div style="font-size: 13.5px; font-weight: 800; color: #ffffff; margin-bottom: 6px;">بث مباشر للقنوات التلفزيونية 📡</div>
+      <p style="font-size: 11.5px; color: #94a3b8; margin: 0 0 10px 0;">يمكنك مشاهدة القنوات الرياضية والترفيهية عبر شبكتنا مجاناً وبدون تقطيع</p>
+      <a href="ABOTALALTV4.html" target="_blank" class="btn-tv-live">
+        <span>📺 فتح البث المباشر</span>
+        <span>↗</span>
+      </a>
+    </div>
+
+    <div class="footer-text">برمجة وتطوير م /عبدالحميد داوؤد 778215553© 2026</div>
+  </div>
+
+</body>
+</html>

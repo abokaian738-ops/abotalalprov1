@@ -140,6 +140,9 @@ interface UserManagerDao {
     @Delete
     suspend fun deleteUser(user: UserManagerUserEntity)
 
+    @Query("DELETE FROM user_manager_users WHERE routerId = :routerId AND ((:mikrotikId != '' AND mikrotikId = :mikrotikId) OR username = :username)")
+    suspend fun deleteUserByRouterAndKey(routerId: Long, mikrotikId: String, username: String)
+
     @Query("DELETE FROM user_manager_users WHERE routerId = :routerId AND (userId = :userId OR :userId = '')")
     suspend fun clearUsersForRouter(routerId: Long, userId: String)
 

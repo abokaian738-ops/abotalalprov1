@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,8 +29,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -41,6 +44,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.example.R
 import com.example.data.model.RouterEntity
 import com.example.ui.ConnectionScreenTab
 import com.example.ui.ScreenTab
@@ -985,21 +989,21 @@ private fun SystemShowcaseBanner(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Right in RTL: Gold SIM Chip Card Badge
+                // Right in RTL: Brand Logo Badge
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = Color(0xFF0A2A7A),
-                    border = BorderStroke(1.dp, Color(0xFF60A5FA).copy(alpha = 0.45f)),
-                    modifier = Modifier.size(38.dp)
+                    color = Color.White,
+                    border = BorderStroke(1.dp, Color(0xFF60A5FA).copy(alpha = 0.55f)),
+                    modifier = Modifier.size(40.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.SimCard,
-                            contentDescription = null,
-                            tint = Color(0xFFFBBF24),
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
+                    Image(
+                        painter = painterResource(id = R.drawable.app_logo_img),
+                        contentDescription = "ABOTALAL CARDS",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(2.dp)
+                    )
                 }
 
                 // Center Text: معاً لنظام ABOTALAL CARDS
