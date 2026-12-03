@@ -59,6 +59,7 @@ object HotspotLoginPageManager {
             File(dir, "ABOTALALTV4.html").exists() ||
             File(dir, "ALAMER-V10.rsc").exists()
 
+    @Synchronized
     fun ensureBuiltInTemplates(context: Context) {
         val root = rootDir(context)
 
@@ -66,26 +67,30 @@ object HotspotLoginPageManager {
         val primaryDir = File(root, PRIMARY_PORTAL_ID)
         val primaryLogin = File(primaryDir, "login.html")
         val primaryRuntime = File(primaryDir, "portal_runtime.js")
-        if (!primaryDir.exists() || !primaryLogin.exists() || !primaryRuntime.exists()) {
+        val primaryCss = File(primaryDir, "style.css")
+        val primaryTv = File(primaryDir, "ABOTALALTV4.html")
+        if (!primaryDir.exists() || !primaryLogin.exists() || !primaryRuntime.exists() || !primaryCss.exists() || !primaryTv.exists()) {
             primaryDir.mkdirs()
-            if (!primaryLogin.exists()) {
-                HotspotPortalEngine.copyAlamerAssetsToDir(context, primaryDir)
+            if (!primaryLogin.exists() || !primaryCss.exists() || !primaryTv.exists()) {
+                runCatching { HotspotPortalEngine.copyAlamerAssetsToDir(context, primaryDir) }
             }
             val cfg = HotspotPortalEngine.loadPortalConfig(primaryDir)
-            HotspotPortalEngine.applyConfigToAlamerBundle(context, primaryDir, cfg)
-            saveMeta(
-                dir = primaryDir,
-                name = "بوابة الشبكة الرئيسية + البث المباشر",
-                isBuiltIn = true,
-                desc = "البوابة الكاملة المتكاملة (12 صفحة + بث مباشر + سكربت السرعات)",
-                config = HotspotLoginCustomizationConfig(
-                    networkTitle = cfg.networkName,
-                    supportPhone = cfg.phoneChip,
-                    whatsappNumber = cfg.whatsappNumber,
-                    primaryHex = cfg.primaryHex,
-                    accentHex = cfg.accentHex
+            runCatching { HotspotPortalEngine.applyConfigToAlamerBundle(context, primaryDir, cfg) }
+            runCatching {
+                saveMeta(
+                    dir = primaryDir,
+                    name = "بوابة الشبكة الرئيسية + البث المباشر",
+                    isBuiltIn = true,
+                    desc = "البوابة الكاملة المتكاملة (12 صفحة + بث مباشر + سكربت السرعات)",
+                    config = HotspotLoginCustomizationConfig(
+                        networkTitle = cfg.networkName,
+                        supportPhone = cfg.phoneChip,
+                        whatsappNumber = cfg.whatsappNumber,
+                        primaryHex = cfg.primaryHex,
+                        accentHex = cfg.accentHex
+                    )
                 )
-            )
+            }
         }
 
         // 2. Lightweight backup built-in templates
@@ -105,9 +110,11 @@ object HotspotLoginPageManager {
             val dir = File(root, id)
             val loginFile = File(dir, "login.html")
             if (!dir.exists() || !loginFile.exists()) {
-                dir.mkdirs()
-                saveMeta(dir, title, isBuiltIn = true, desc = "قالب احتياطي خفيف", config = defaultCfg)
-                writeFullBuiltInTemplate(context, dir, defaultCfg, emptyList())
+                runCatching {
+                    dir.mkdirs()
+                    saveMeta(dir, title, isBuiltIn = true, desc = "قالب احتياطي خفيف", config = defaultCfg)
+                    writeFullBuiltInTemplate(context, dir, defaultCfg, emptyList())
+                }
             }
         }
     }
@@ -384,7 +391,9 @@ object HotspotLoginPageManager {
         } ?: File(dir, "login.html")
         if (!target.exists()) return "<html><body dir='rtl'><h3>لا يوجد ملف للمعاينة</h3></body></html>"
 
-        var html = target.readText(Charsets.UTF_8)
+        var html = runCatching { target.readText(Charsets.UTF_8) }.getOrElse {
+            return "<html><body dir='rtl'><h3>تعذر قراءة الملف: ${escapeHtml(it.localizedMessage ?: "")}</h3></body></html>"
+        }
         val isErrorPage = target.name.contains("error", ignoreCase = true)
         val sampleError = when {
             simulatedError.isNotBlank() -> simulatedError

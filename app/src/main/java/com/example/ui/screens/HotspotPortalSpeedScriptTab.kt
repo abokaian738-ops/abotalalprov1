@@ -24,6 +24,9 @@ import com.example.ui.components.SysAmber
 import com.example.ui.components.SysCrimson
 import com.example.ui.components.SysDeepBlue
 import com.example.ui.components.SysEmerald
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 @Composable
@@ -49,6 +52,7 @@ fun HotspotPortalSpeedScriptTab(
                 ?: emptySet()
         )
     }
+    val coroutineScope = rememberCoroutineScope()
     var rscDialogContent by remember { mutableStateOf<Pair<String, String>?>(null) }
     var newDomainInput by remember { mutableStateOf("") }
 
@@ -214,9 +218,15 @@ fun HotspotPortalSpeedScriptTab(
                 }
                 OutlinedButton(
                     onClick = {
-                        val rsc = File(bundleDir, "ALAMER-V10.rsc")
-                        val txt = if (rsc.exists()) rsc.readText(Charsets.UTF_8) else HotspotPortalRuntimeBuilder.buildAlamerRsc(config)
-                        rscDialogContent = "سكربت ALAMER-V10.rsc" to txt
+                        coroutineScope.launch {
+                            val txt = withContext(Dispatchers.IO) {
+                                val rsc = File(bundleDir, "ALAMER-V10.rsc")
+                                runCatching {
+                                    if (rsc.exists()) rsc.readText(Charsets.UTF_8) else HotspotPortalRuntimeBuilder.buildAlamerRsc(config)
+                                }.getOrElse { HotspotPortalRuntimeBuilder.buildAlamerRsc(config) }
+                            }
+                            rscDialogContent = "سكربت ALAMER-V10.rsc" to txt
+                        }
                     },
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                 ) {
@@ -311,12 +321,17 @@ fun HotspotPortalSpeedScriptTab(
 
             TextButton(
                 onClick = {
-                    val guide = File(bundleDir, "INSTALL-AR.txt")
-                    if (guide.exists()) {
-                        rscDialogContent = "دليل التثبيت INSTALL-AR.txt" to guide.readText(Charsets.UTF_8)
+                    coroutineScope.launch {
+                        val txt = withContext(Dispatchers.IO) {
+                            val guide = File(bundleDir, "INSTALL-AR.txt")
+                            runCatching { if (guide.exists()) guide.readText(Charsets.UTF_8) else null }.getOrNull()
+                        }
+                        if (!txt.isNullOrBlank()) {
+                            rscDialogContent = "دليل التثبيت INSTALL-AR.txt" to txt
+                        }
                     }
                 },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
             ) {
                 Text("قراءة تعليمات INSTALL-AR.txt الكاملة", fontSize = 12.sp, color = palette.accentBlue)
             }

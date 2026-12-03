@@ -1,11 +1,14 @@
 package com.example.ui.screens
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import com.example.R
 import com.example.data.model.HotspotProfileEntity
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 
@@ -22,7 +25,6 @@ object HotspotPortalEngine {
     private fun copyAssetRecursive(context: Context, assetPath: String, destDir: File) {
         val children = context.assets.list(assetPath) ?: emptyArray()
         if (children.isEmpty()) {
-            // It's a file
             val relName = assetPath.removePrefix("$ASSET_ROOT/")
             val outFile = File(destDir, relName)
             outFile.parentFile?.mkdirs()
@@ -39,13 +41,15 @@ object HotspotPortalEngine {
     fun loadPortalConfig(dir: File): HotspotPortalConfig {
         val cfgFile = File(dir, PORTAL_CONFIG_FILE)
         val tvFile = File(dir, "ABOTALALTV4.html")
-        val parsedTv = if (tvFile.exists()) {
-            HotspotPortalTvParser.parseFromHtml(tvFile.readText(Charsets.UTF_8))
-        } else PortalLiveTvConfig()
+        val parsedTv = runCatching {
+            if (tvFile.exists()) {
+                HotspotPortalTvParser.parseFromHtml(tvFile.readText(Charsets.UTF_8))
+            } else PortalLiveTvConfig()
+        }.getOrElse { PortalLiveTvConfig() }
 
         if (!cfgFile.exists()) {
             val defaultCfg = HotspotPortalConfig(liveTv = parsedTv)
-            savePortalConfig(dir, defaultCfg)
+            runCatching { savePortalConfig(dir, defaultCfg) }
             return defaultCfg
         }
         return runCatching {
@@ -70,9 +74,44 @@ object HotspotPortalEngine {
     ): Result<String> = runCatching {
         val target = File(bundleDir, targetRelPath)
         target.parentFile?.mkdirs()
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            FileOutputStream(target).use { out -> input.copyTo(out) }
-        } ?: error("تعذر قراءة الصورة المختارة")
+
+        val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: error("تعذر قراءة الصورة المختارة")
+
+        // Downscale oversized gallery photos to max 1024px to prevent WebView OOM and MikroTik flash overflow
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, boundsOpts)
+        if (boundsOpts.outWidth > 0 && boundsOpts.outHeight > 0) {
+            val maxDim = 1024
+            var sample = 1
+            while (boundsOpts.outWidth / sample > maxDim || boundsOpts.outHeight / sample > maxDim) {
+                sample *= 2
+            }
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+            val decoded = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOpts)
+            if (decoded != null) {
+                var finalBitmap: Bitmap = decoded
+                val w = decoded.width
+                val h = decoded.height
+                if (w > maxDim || h > maxDim) {
+                    val ratio = minOf(maxDim.toFloat() / w.toFloat(), maxDim.toFloat() / h.toFloat())
+                    val nw = (w * ratio).toInt().coerceAtLeast(1)
+                    val nh = (h * ratio).toInt().coerceAtLeast(1)
+                    finalBitmap = Bitmap.createScaledBitmap(decoded, nw, nh, true)
+                    if (finalBitmap !== decoded) decoded.recycle()
+                }
+                val isPng = targetRelPath.endsWith(".png", ignoreCase = true)
+                val format = if (isPng) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+                val quality = if (isPng) 100 else 86
+                val outStream = ByteArrayOutputStream()
+                finalBitmap.compress(format, quality, outStream)
+                finalBitmap.recycle()
+                target.writeBytes(outStream.toByteArray())
+                return@runCatching targetRelPath
+            }
+        }
+
+        FileOutputStream(target).use { out -> out.write(rawBytes) }
         targetRelPath
     }
 
@@ -168,23 +207,109 @@ object HotspotPortalEngine {
         }
     }
 
+    private fun String.replaceRegexLiteral(regex: Regex, literal: String): String =
+        replace(regex) { literal }
+
+    /**
+     * Replaces a balanced HTML element (such as <div ...> ... </div> or <section ...> ... </section>)
+     * starting at [openPrefix] cleanly in O(N) without regex backtracking or nested-tag truncation bugs.
+     */
+    private fun replaceBalancedElement(
+        source: String,
+        openPrefix: String,
+        tagName: String,
+        replacement: String
+    ): String {
+        val start = source.indexOf(openPrefix)
+        if (start < 0) return source
+        val lower = source.lowercase()
+        val openToken = "<${tagName.lowercase()}"
+        val closeToken = "</${tagName.lowercase()}>"
+        var pos = start
+        var depth = 0
+        while (pos < lower.length) {
+            val nextOpen = lower.indexOf(openToken, pos)
+            val nextClose = lower.indexOf(closeToken, pos)
+            if (nextClose < 0) break
+            if (nextOpen >= 0 && nextOpen < nextClose) {
+                val afterTag = nextOpen + openToken.length
+                val isRealTag = afterTag >= lower.length || lower[afterTag].isWhitespace() || lower[afterTag] == '>'
+                if (isRealTag) depth++
+                pos = afterTag
+            } else {
+                depth--
+                val endPos = nextClose + closeToken.length
+                if (depth <= 0) {
+                    return buildString(source.length - (endPos - start) + replacement.length) {
+                        append(source, 0, start)
+                        append(replacement)
+                        append(source, endPos, source.length)
+                    }
+                }
+                pos = endPos
+            }
+        }
+        return source
+    }
+
+    private fun replaceBetweenMarkers(
+        source: String,
+        startMarker: String,
+        endMarker: String,
+        replacement: String
+    ): String {
+        val start = source.indexOf(startMarker)
+        if (start < 0) return source
+        val end = source.indexOf(endMarker, start + startMarker.length)
+        if (end < 0) return source
+        return buildString(source.length - (end - start) + replacement.length) {
+            append(source, 0, start)
+            append(replacement)
+            append(source, end + endMarker.length, source.length)
+        }
+    }
+
+    private fun patchLoginErrorMarkers(html: String, errorBlock: String): String {
+        val errStart = html.indexOf("$(if error)")
+        if (errStart < 0) return html
+        val errEnd = html.indexOf("$(endif)", errStart)
+        if (errEnd < 0) return html
+        var replaceEnd = errEnd + "$(endif)".length
+
+        val dialStart = html.indexOf("$(if dialup-error)", replaceEnd)
+        if (dialStart in replaceEnd..(replaceEnd + 32)) {
+            val dialEnd = html.indexOf("$(endif)", dialStart)
+            if (dialEnd >= 0) {
+                replaceEnd = dialEnd + "$(endif)".length
+            }
+        }
+        return buildString(html.length - (replaceEnd - errStart) + errorBlock.length) {
+            append(html, 0, errStart)
+            append(errorBlock)
+            append(html, replaceEnd, html.length)
+        }
+    }
+
     private fun patchLoginHtml(raw: String, cfg: HotspotPortalConfig): String {
         var html = raw
-        val waClean = cfg.whatsappNumber.filter { it.isDigit() }
-        html = html.replace(Regex("""<title>.*?</title>"""), "<title>${esc(cfg.loginTitle)}</title>")
+        html = html.replaceRegexLiteral(Regex("""<title>[^<]*</title>""", RegexOption.IGNORE_CASE), "<title>${esc(cfg.loginTitle)}</title>")
 
         // Top actions urgent badge
         val urgentHtml = if (cfg.showUrgentBadge && cfg.urgentBadgeText.isNotBlank()) {
             """<span class="urgent">${esc(cfg.urgentBadgeText)}</span>"""
         } else ""
-        html = html.replace(
-            Regex("""<div class="top-actions">.*?</div>""", RegexOption.DOT_MATCHES_ALL),
+        html = replaceBalancedElement(
+            html,
+            """<div class="top-actions">""",
+            "div",
             """<div class="top-actions"><span class="wifi">◉</span>$urgentHtml</div>"""
         )
 
         // Hero phone chip
-        html = html.replace(
-            Regex("""<div class="phone-chip">.*?</div>""", RegexOption.DOT_MATCHES_ALL),
+        html = replaceBalancedElement(
+            html,
+            """<div class="phone-chip">""",
+            "div",
             """<div class="phone-chip"><span>☎</span> ${esc(cfg.phoneChip)}</div>"""
         )
 
@@ -192,37 +317,32 @@ object HotspotPortalEngine {
         val tickerHtml = if (cfg.showTicker && cfg.tickerText.isNotBlank()) {
             """<div class="ticker"><span class="ticker-badge">${esc(cfg.tickerBadgeText)}</span><div class="ticker-window"><div class="ticker-text">${esc(cfg.tickerText)}</div></div><span class="ticker-arrows">❮❮</span></div>"""
         } else "<!-- ticker hidden -->"
-        html = html.replace(
-            Regex("""(?:<div class="ticker">.*?<span class="ticker-arrows">[^<]*</span></div>|<!-- ticker hidden -->)""", RegexOption.DOT_MATCHES_ALL),
-            tickerHtml
-        )
+        html = if (html.contains("""<div class="ticker">""")) {
+            replaceBalancedElement(html, """<div class="ticker">""", "div", tickerHtml)
+        } else {
+            html.replace("<!-- ticker hidden -->", tickerHtml)
+        }
 
-        // Error markers for popup modal + optional inline box
+        // Error markers for popup modal + optional inline box (using literal index slicing - safe for $(error))
         val inlineStyle = if (cfg.errorPopup.showInlineBox) "" else """ style="display:none""""
         val errorBlock = """
 $(if error)<span id="alamerRawError" style="display:none">$(error)</span><div class="error-box-styled"$inlineStyle><div class="error-title-bold">${esc(cfg.errorPopup.popupTitle)}</div><div class="error-msg-detail" id="translatedError">$(error)</div></div>$(endif)
 $(if dialup-error)<span id="alamerRawDialupError" style="display:none">$(dialup-error)</span><div class="error-box-styled"$inlineStyle><div class="error-title-bold">خطأ في الاتصال</div><div class="error-msg-detail">$(dialup-error)</div></div>$(endif)
         """.trimIndent()
-        html = html.replace(
-            Regex("""\$\(if error\).*?\$\(if dialup-error\).*?\$\(endif\)""", RegexOption.DOT_MATCHES_ALL),
-            errorBlock
-        )
+        html = patchLoginErrorMarkers(html, errorBlock)
 
         // Wallets card
         val enabledWallets = cfg.wallets.filter { it.enabled }
         val walletButtons = enabledWallets.mapIndexed { idx, w ->
             val clsIdx = (idx % 4) + 1
-            val safeName = w.name.replace("'", "\\'")
-            val safeInst = w.instructions.replace("'", "\\'").replace("\n", " ")
+            val safeName = w.name.replace("\\", "\\\\").replace("'", "\\'")
+            val safeInst = w.instructions.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ")
             """<button type="button" class="wallet wallet-$clsIdx wallet-image-button" aria-label="تعليمات محفظة ${esc(w.name)}" onclick="showLoginWallet('$safeName','$safeInst')"><img src="${esc(w.imageRelPath)}" alt="محفظة ${esc(w.name)}" loading="eager"></button>"""
         }.joinToString("\n")
         val transferCardHtml = if (cfg.showWalletsCard && enabledWallets.isNotEmpty()) {
             """<section class="box-card transfer-card"><div class="transfer-heading"><div><h2 class="section-title">${esc(cfg.walletSectionTitle)}</h2><p class="section-subtitle">${esc(cfg.walletSectionSubtitle)}</p></div><span class="envelope-icon">✉</span></div><div class="notice-strip">ϟ　${esc(cfg.walletNoticeStrip)}</div><div class="field-caption"><span></span>منطقة الرقم<span></span></div><div class="card-number"><span class="copy-icon" onclick="copyCardNumber()" role="button" aria-label="نسخ الرقم">▢</span><strong id="walletNumber">${esc(cfg.walletNumber)}</strong><span class="number-label">الرقم:</span></div><div class="field-caption wallet-caption"><span></span>حساباتنا لدى المحافظ التالية:<span></span></div><div class="wallet-grid" aria-label="اختر المحفظة لعرض التعليمات">$walletButtons</div></section>"""
         } else """<section class="box-card transfer-card" style="display:none"></section>"""
-        html = html.replace(
-            Regex("""<section class="box-card transfer-card"[^>]*>.*?</section>""", RegexOption.DOT_MATCHES_ALL),
-            transferCardHtml
-        )
+        html = replaceBalancedElement(html, """<section class="box-card transfer-card"""", "section", transferCardHtml)
 
         // Speed card
         val enabledSpeeds = cfg.speedTiers.filter { it.enabled }
@@ -238,30 +358,29 @@ $(if dialup-error)<span id="alamerRawDialupError" style="display:none">$(dialup-
         val speedCardHtml = if (cfg.showSpeedCard && enabledSpeeds.isNotEmpty()) {
             """<section class="box-card speed-card"><div class="title-with-lines"><span></span><h2 class="section-title">${esc(cfg.speedSectionTitle)}</h2><span></span></div><p class="section-subtitle">${esc(cfg.speedSectionSubtitle)}</p><div class="speed-grid login-speed-grid" id="speedGrid">$speedButtons</div>$playToggleHtml</section>"""
         } else """<section class="box-card speed-card" style="display:none"><div id="speedGrid"></div><button id="playToggle" style="display:none"><span id="playToggleLabel"></span></button></section>"""
-        html = html.replace(
-            Regex("""<section class="box-card speed-card"[^>]*>.*?</section>""", RegexOption.DOT_MATCHES_ALL),
-            speedCardHtml
-        )
+        html = replaceBalancedElement(html, """<section class="box-card speed-card"""", "section", speedCardHtml)
 
-        // Login form texts
-        html = html.replace(Regex("""<label class="input-label" for="pinInput">.*?</label>"""), """<label class="input-label" for="pinInput">${esc(cfg.loginLabelText)}</label>""")
-        html = html.replace(Regex("""<input type="text" id="pinInput" class="hs-input" placeholder="[^"]*""""), """<input type="text" id="pinInput" class="hs-input" placeholder="${esc(cfg.loginPlaceholder)}"""")
-        html = html.replace(Regex("""<button type="submit" class="btn-submit">.*?</button>"""), """<button type="submit" class="btn-submit"><span>➤</span> ${esc(cfg.loginButtonText)}</button>""")
+        // Login form texts (lambda replacements never parse $)
+        html = html.replaceRegexLiteral(Regex("""<label class="input-label" for="pinInput">[\s\S]*?</label>"""), """<label class="input-label" for="pinInput">${esc(cfg.loginLabelText)}</label>""")
+        html = html.replaceRegexLiteral(Regex("""<input type="text" id="pinInput" class="hs-input" placeholder="[^"]*""""), """<input type="text" id="pinInput" class="hs-input" placeholder="${esc(cfg.loginPlaceholder)}"""")
+        html = html.replaceRegexLiteral(Regex("""<button type="submit" class="btn-submit">[\s\S]*?</button>"""), """<button type="submit" class="btn-submit"><span>➤</span> ${esc(cfg.loginButtonText)}</button>""")
 
         // Quick links
         val linksHtml = cfg.quickLinks.filter { it.enabled }.joinToString("") { link ->
             """<a href="${esc(link.href)}"><span>${esc(link.glyph)}</span>${esc(link.label)}</a>"""
         }
-        html = html.replace(Regex("""<nav class="quick-links">.*?</nav>""", RegexOption.DOT_MATCHES_ALL), """<nav class="quick-links">$linksHtml</nav>""")
+        html = replaceBalancedElement(html, """<nav class="quick-links">""", "nav", """<nav class="quick-links">$linksHtml</nav>""")
 
         // Footer
         val footerPhoneClean = cfg.footerPhone.filter { it.isDigit() }
-        html = html.replace(
-            Regex("""<footer class="site-footer">.*?</footer>""", RegexOption.DOT_MATCHES_ALL),
+        html = replaceBalancedElement(
+            html,
+            """<footer class="site-footer">""",
+            "footer",
             """<footer class="site-footer"><div class="footer-mark">♛</div><div>حقوق المبرمج والمطور<strong>${esc(cfg.footerDeveloper)}</strong></div><a href="tel:+967$footerPhoneClean">☎ ${esc(cfg.footerPhone)}</a></footer>"""
         )
 
-        // Welcome modal
+        // Welcome modal (balanced outer <div> replacement)
         val welcomeModalOpen = if (cfg.welcomeModalEnabled && cfg.welcomeModalPages.any { it.equals("login.html", true) }) " open" else ""
         val dateGridStyle = if (cfg.welcomeShowDateBoxes) "" else """ style="display:none""""
         val welcomeModalHtml = """
@@ -287,45 +406,49 @@ $(if dialup-error)<span id="alamerRawDialupError" style="display:none">$(dialup-
  </div>
 </div>
         """.trimIndent()
-        html = html.replace(
-            Regex("""<div class="welcome-modal[^"]*" id="welcomeNoticeModal".*?</div>\s*</div>""", RegexOption.DOT_MATCHES_ALL),
-            welcomeModalHtml
-        )
+        html = replaceBalancedElement(html, """<div class="welcome-modal""", "div", welcomeModalHtml)
 
         // Wallet modal warning
-        html = html.replace(
-            Regex("""<div class="wallet-modal-warning">.*?</div>""", RegexOption.DOT_MATCHES_ALL),
+        html = replaceBalancedElement(
+            html,
+            """<div class="wallet-modal-warning">""",
+            "div",
             """<div class="wallet-modal-warning">${esc(cfg.walletModalWarning)}</div>"""
         )
 
-        // Update speed keys & allowed array inside inline script
+        // Update speed keys & allowed array inside inline script safely
         val allowedArray = JSONArray(enabledSpeeds.map { it.key }).toString()
         val speedNamesMap = JSONObject().apply {
             enabledSpeeds.forEach { put(it.key, it.label) }
         }.toString()
-        html = html.replace(
-            Regex("""var allowed=\[[^\]]*\];"""),
-            "var allowed=$allowedArray;"
-        )
-        html = html.replace(
-            Regex("""speedNames=\{[^}]*\}"""),
-            "speedNames=$speedNamesMap"
-        )
-        html = html.replace(
+        html = html.replaceRegexLiteral(Regex("""var allowed=\[[^\]]*\];"""), "var allowed=$allowedArray;")
+        html = html.replaceRegexLiteral(Regex("""speedNames=\{[^}]*\}"""), "speedNames=$speedNamesMap")
+        html = html.replaceRegexLiteral(
             Regex("""var remaining=\d+,closed=false,timer=null;"""),
             "var remaining=${cfg.welcomeCountdownSeconds.coerceIn(3, 60)},closed=false,timer=null;"
         )
-        html = html.replace(
-            Regex("""showLoginWallet\([^)]*\)\{"""),
+        html = html.replaceRegexLiteral(
+            Regex("""showLoginWallet\([^)]*\)\{(?:return;)?"""),
             if (cfg.walletModalEnabled) "showLoginWallet(name,txt){" else "showLoginWallet(name,txt){return;"
         )
-        if (!cfg.welcomeModalEnabled) {
-            html = html.replace("var modal=document.getElementById('welcomeNoticeModal');if(!modal)return;", "var modal=null;if(!modal)return;")
+        // Toggle welcome modal script execution reversibly
+        html = if (!cfg.welcomeModalEnabled) {
+            html.replace(
+                "var modal=document.getElementById('welcomeNoticeModal');if(!modal)return;",
+                "var modal=null;if(!modal)return;"
+            )
+        } else {
+            html.replace(
+                "var modal=null;if(!modal)return;",
+                "var modal=document.getElementById('welcomeNoticeModal');if(!modal)return;"
+            )
         }
         // Keep Play toggle label localized
-        html = html.replace(
+        val safePlayOn = cfg.playToggleLabelOn.replace("\\", "\\\\").replace("'", "\\'")
+        val safePlayOff = cfg.playToggleLabelOff.replace("\\", "\\\\").replace("'", "\\'")
+        html = html.replaceRegexLiteral(
             Regex("""label\.textContent=state\?'[^']*':'[^']*';"""),
-            "label.textContent=state?'${cfg.playToggleLabelOn.replace("'", "\\'")}':'${cfg.playToggleLabelOff.replace("'", "\\'")}';"
+            "label.textContent=state?'$safePlayOn':'$safePlayOff';"
         )
 
         return ensureRuntimeScriptsLinked(html, includeExtraCss = true)
@@ -340,20 +463,29 @@ $(if dialup-error)<span id="alamerRawDialupError" style="display:none">$(dialup-
             val glyph = if (tier.key == "default") "◉" else "◴"
             """<button type="button" class="speed-option$gameCls" data-speed="${esc(tier.key)}"><span class="$iconCls">$glyph</span><span>${esc(tier.label)}</span></button>"""
         }
-        html = html.replace(Regex("""<title>.*?</title>"""), "<title>حالة الاتصال | ${esc(cfg.networkName)}</title>")
-        html = html.replace(Regex("""<div class="speed-grid login-speed-grid" id="speedGrid">.*?</div>\s*<button"""), """<div class="speed-grid login-speed-grid" id="speedGrid">$speedButtons</div><button""")
+        html = html.replaceRegexLiteral(Regex("""<title>[^<]*</title>""", RegexOption.IGNORE_CASE), "<title>حالة الاتصال | ${esc(cfg.networkName)}</title>")
+        html = replaceBalancedElement(
+            html,
+            """<div class="speed-grid login-speed-grid" id="speedGrid">""",
+            "div",
+            """<div class="speed-grid login-speed-grid" id="speedGrid">$speedButtons</div>"""
+        )
         val allowedArray = JSONArray(enabledSpeeds.map { it.key }).toString()
         val labelsMap = JSONObject().apply { enabledSpeeds.forEach { put(it.key, it.label) } }.toString()
-        html = html.replace(Regex("""var allowed=\[[^\]]*\];"""), "var allowed=$allowedArray;")
-        html = html.replace(Regex("""labels=\{[^}]*\}"""), "labels=$labelsMap")
+        html = html.replaceRegexLiteral(Regex("""var allowed=\[[^\]]*\];"""), "var allowed=$allowedArray;")
+        html = html.replaceRegexLiteral(Regex("""labels=\{[^}]*\}"""), "labels=$labelsMap")
         val waClean = cfg.whatsappNumber.filter { it.isDigit() }
         val phClean = cfg.phoneChip.filter { it.isDigit() }
-        html = html.replace(
-            Regex("""<div class="contacts-bar">.*?</div>""", RegexOption.DOT_MATCHES_ALL),
+        html = replaceBalancedElement(
+            html,
+            """<div class="contacts-bar">""",
+            "div",
             """<div class="contacts-bar"><a href="https://wa.me/$waClean" class="btn-contact wa">واتساب 💬</a><a href="tel:+967$phClean" class="btn-contact ph">اتصال 📞</a><a href="${esc(cfg.telegramUrl)}" class="btn-contact tg">تلغرام ✈️</a></div>"""
         )
-        html = html.replace(
-            Regex("""<div class="footer-text">.*?</div>"""),
+        html = replaceBalancedElement(
+            html,
+            """<div class="footer-text">""",
+            "div",
             """<div class="footer-text">برمجة وتطوير ${esc(cfg.footerDeveloper)} · ${esc(cfg.footerPhone)} ${esc(cfg.footerCopyright)}</div>"""
         )
         return ensureRuntimeScriptsLinked(html, includeExtraCss = true)
@@ -361,8 +493,8 @@ $(if dialup-error)<span id="alamerRawDialupError" style="display:none">$(dialup-
 
     private fun patchErrorHtml(raw: String, cfg: HotspotPortalConfig): String {
         var html = raw
-        html = html.replace(Regex("""<title>.*?</title>"""), "<title>تنبيه في الاتصال | ${esc(cfg.networkName)}</title>")
-        html = html.replace(Regex("""<p class="hs-welcome">.*?</p>"""), """<p class="hs-welcome">${esc(cfg.networkName)}</p>""")
+        html = html.replaceRegexLiteral(Regex("""<title>[^<]*</title>""", RegexOption.IGNORE_CASE), "<title>تنبيه في الاتصال | ${esc(cfg.networkName)}</title>")
+        html = html.replaceRegexLiteral(Regex("""<p class="hs-welcome">[\s\S]*?</p>"""), """<p class="hs-welcome">${esc(cfg.networkName)}</p>""")
 
         val planCards = cfg.pricePackages.joinToString("\n") { p ->
             """
@@ -373,18 +505,24 @@ $(if dialup-error)<span id="alamerRawDialupError" style="display:none">$(dialup-
             </div>
             """.trimIndent()
         }
-        html = html.replace(
-            Regex("""<div class="plans-grid">.*?</div>\s*</div>""", RegexOption.DOT_MATCHES_ALL),
-            "<div class=\"plans-grid\">\n$planCards\n</div>\n</div>"
+        html = replaceBalancedElement(
+            html,
+            """<div class="plans-grid">""",
+            "div",
+            "<div class=\"plans-grid\">\n$planCards\n</div>"
         )
         val waClean = cfg.whatsappNumber.filter { it.isDigit() }
         val phClean = cfg.phoneChip.filter { it.isDigit() }
-        html = html.replace(
-            Regex("""<div class="contacts-bar">.*?</div>""", RegexOption.DOT_MATCHES_ALL),
+        html = replaceBalancedElement(
+            html,
+            """<div class="contacts-bar">""",
+            "div",
             """<div class="contacts-bar"><a href="https://wa.me/$waClean" class="btn-contact wa">واتساب 💬</a><a href="tel:+967$phClean" class="btn-contact ph">اتصال 📞</a><a href="${esc(cfg.telegramUrl)}" class="btn-contact tg">تلغرام ✈️</a></div>"""
         )
-        html = html.replace(
-            Regex("""<div class="footer-text">.*?</div>"""),
+        html = replaceBalancedElement(
+            html,
+            """<div class="footer-text">""",
+            "div",
             """<div class="footer-text">برمجة وتطوير ${esc(cfg.footerDeveloper)} · ${esc(cfg.footerPhone)} ${esc(cfg.footerCopyright)}</div>"""
         )
         return ensureRuntimeScriptsLinked(html, includeExtraCss = true)
@@ -392,39 +530,60 @@ $(if dialup-error)<span id="alamerRawDialupError" style="display:none">$(dialup-
 
     private fun patchPricesHtml(raw: String, cfg: HotspotPortalConfig): String {
         var html = raw
-        html = html.replace(Regex("""<title>.*?</title>"""), "<title>الباقات والأسعار | ${esc(cfg.networkName)}</title>")
-        html = html.replace(Regex("""<div class="phone-chip">.*?</div>"""), """<div class="phone-chip"><span>☎</span> ${esc(cfg.secondaryPhone.ifBlank { cfg.phoneChip })}</div>""")
+        html = html.replaceRegexLiteral(Regex("""<title>[^<]*</title>""", RegexOption.IGNORE_CASE), "<title>الباقات والأسعار | ${esc(cfg.networkName)}</title>")
+        html = replaceBalancedElement(
+            html,
+            """<div class="phone-chip">""",
+            "div",
+            """<div class="phone-chip"><span>☎</span> ${esc(cfg.secondaryPhone.ifBlank { cfg.phoneChip })}</div>"""
+        )
         val rows = cfg.pricePackages.joinToString("") { p ->
             """<tr><td><span class="valid-icon">▦</span>${esc(p.validity)}</td><td>${esc(p.dataQuota)}</td><td>${esc(p.timeLimit)}</td><td>${esc(p.priceLabel)}　◆</td></tr>"""
         }
-        html = html.replace(Regex("""<tbody>.*?</tbody>""", RegexOption.DOT_MATCHES_ALL), "<tbody>$rows</tbody>")
-        html = html.replace(Regex("""<div class="footer-text">.*?</div>"""), """<div class="footer-text">برمجة وتطوير ${esc(cfg.footerDeveloper)} · ${esc(cfg.footerPhone)} ${esc(cfg.footerCopyright)}</div>""")
+        html = replaceBetweenMarkers(html, "<tbody>", "</tbody>", "<tbody>$rows</tbody>")
+        html = replaceBalancedElement(
+            html,
+            """<div class="footer-text">""",
+            "div",
+            """<div class="footer-text">برمجة وتطوير ${esc(cfg.footerDeveloper)} · ${esc(cfg.footerPhone)} ${esc(cfg.footerCopyright)}</div>"""
+        )
         return ensureRuntimeScriptsLinked(html, includeExtraCss = true)
     }
 
     private fun patchServicesHtml(raw: String, cfg: HotspotPortalConfig): String {
         var html = raw
-        html = html.replace(Regex("""<title>.*?</title>"""), "<title>خدمات جديدة | ${esc(cfg.networkName)}</title>")
-        html = html.replace(Regex("""<div class="phone-chip">.*?</div>"""), """<div class="phone-chip">☎ ${esc(cfg.secondaryPhone.ifBlank { cfg.phoneChip })}</div>""")
+        html = html.replaceRegexLiteral(Regex("""<title>[^<]*</title>""", RegexOption.IGNORE_CASE), "<title>خدمات جديدة | ${esc(cfg.networkName)}</title>")
+        html = replaceBalancedElement(
+            html,
+            """<div class="phone-chip">""",
+            "div",
+            """<div class="phone-chip">☎ ${esc(cfg.secondaryPhone.ifBlank { cfg.phoneChip })}</div>"""
+        )
         val styleClasses = listOf("jeeb", "jawali", "flosk", "eazy")
         val buttons = cfg.wallets.filter { it.enabled }.mapIndexed { idx, w ->
             val cls = styleClasses[idx % styleClasses.size]
-            val safeName = w.name.replace("'", "\\'")
-            val safeInst = w.instructions.replace("'", "\\'").replace("\n", " ")
+            val safeName = w.name.replace("\\", "\\\\").replace("'", "\\'")
+            val safeInst = w.instructions.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ")
             """<button class="wallet-service $cls" onclick="showWallet('$safeName','$safeInst')"><img class="wallet-logo-img" src="${esc(w.imageRelPath)}" alt="شعار ${esc(w.name)}"><b>محفظة ${esc(w.name)}</b><small>${esc(w.badgeText)}</small></button>"""
         }.joinToString("\n")
-        html = html.replace(
-            Regex("""<div class="wallet-service-grid">.*?</div>""", RegexOption.DOT_MATCHES_ALL),
+        html = replaceBalancedElement(
+            html,
+            """<div class="wallet-service-grid">""",
+            "div",
             """<div class="wallet-service-grid">$buttons</div>"""
         )
-        html = html.replace(Regex("""<div class="footer-text">.*?</div>"""), """<div class="footer-text">${esc(cfg.networkName)} · برمجة وتطوير ${esc(cfg.footerDeveloper)} · ${esc(cfg.footerPhone)}</div>""")
+        html = replaceBalancedElement(
+            html,
+            """<div class="footer-text">""",
+            "div",
+            """<div class="footer-text">${esc(cfg.networkName)} · برمجة وتطوير ${esc(cfg.footerDeveloper)} · ${esc(cfg.footerPhone)}</div>"""
+        )
         return ensureRuntimeScriptsLinked(html, includeExtraCss = true)
     }
 
     private fun patchInfoHtml(raw: String, fileName: String, cfg: HotspotPortalConfig): String {
         var html = raw
         val waClean = cfg.whatsappNumber.filter { it.isDigit() }
-        val phClean = cfg.phoneChip.filter { it.isDigit() }
         html = html.replace("شبكة الأمير نت", esc(cfg.networkName))
             .replace("شبكة شبك الأمير نن", esc(cfg.networkName))
             .replace("شبك الأمير نن", esc(cfg.networkName))
@@ -433,21 +592,22 @@ $(if dialup-error)<span id="alamerRawDialupError" style="display:none">$(dialup-
             .replace("778215553", esc(cfg.footerPhone))
             .replace("عبدالحميد داوؤد", esc(cfg.footerDeveloper))
         if (waClean.isNotBlank()) {
-            html = html.replace(Regex("""https://wa\.me/\d+"""), "https://wa.me/$waClean")
+            html = html.replaceRegexLiteral(Regex("""https://wa\.me/\d+"""), "https://wa.me/$waClean")
         }
         if (fileName == "app.html" && cfg.appDownloadUrl.isNotBlank()) {
             html = html.replace(
-                Regex("""<a class="primary-link" href="#" onclick="alert\([^)]*\);return false">([^<]*)</a>"""),
-                """<a class="primary-link" href="${esc(cfg.appDownloadUrl)}" target="_blank">$1</a>"""
-            )
+                Regex("""<a class="primary-link" href="#" onclick="alert\([^)]*\);return false">([^<]*)</a>""")
+            ) { m ->
+                """<a class="primary-link" href="${esc(cfg.appDownloadUrl)}" target="_blank">${m.groupValues[1]}</a>"""
+            }
         }
         return ensureRuntimeScriptsLinked(html, includeExtraCss = true)
     }
 
     fun ensureRuntimeScriptsLinked(html: String, includeExtraCss: Boolean): String {
         var out = html
-        out = out.replace(Regex("""<!-- ABOTALAL_PORTAL_CSS -->.*?<!-- /ABOTALAL_PORTAL_CSS -->\s*""", RegexOption.DOT_MATCHES_ALL), "")
-        out = out.replace(Regex("""<!-- ABOTALAL_PORTAL_JS -->.*?<!-- /ABOTALAL_PORTAL_JS -->\s*""", RegexOption.DOT_MATCHES_ALL), "")
+        out = replaceBetweenMarkers(out, "<!-- ABOTALAL_PORTAL_CSS -->", "<!-- /ABOTALAL_PORTAL_CSS -->", "")
+        out = replaceBetweenMarkers(out, "<!-- ABOTALAL_PORTAL_JS -->", "<!-- /ABOTALAL_PORTAL_JS -->", "")
 
         if (includeExtraCss) {
             val cssLink = """<!-- ABOTALAL_PORTAL_CSS --><link rel="stylesheet" href="portal_extra.css"><!-- /ABOTALAL_PORTAL_CSS -->"""
@@ -462,7 +622,7 @@ $(if dialup-error)<span id="alamerRawDialupError" style="display:none">$(dialup-
             val idx = out.lastIndexOf("</body>", ignoreCase = true)
             out.substring(0, idx) + "\n$jsTag\n" + out.substring(idx)
         } else "$out\n$jsTag"
-        return out
+        return out.trim()
     }
 
     private fun esc(raw: String): String = raw
@@ -471,3 +631,4 @@ $(if dialup-error)<span id="alamerRawDialupError" style="display:none">$(dialup-
         .replace(">", "&gt;")
         .replace("\"", "&quot;")
 }
+

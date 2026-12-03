@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -213,18 +214,18 @@ fun HotspotPortalChatDeployTab(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
                 listOf("flash/hotspot", "hotspot", "flash/alamer").forEach { preset ->
                     SuggestionChip(onClick = { onRemoteDirChange(preset) }, label = { Text(preset, fontSize = 10.sp) })
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 OutlinedTextField(
                     value = ftpPortText,
                     onValueChange = { onFtpPortChange(it.filter { ch -> ch.isDigit() }) },
                     label = { Text("منفذ FTP") },
                     singleLine = true,
-                    modifier = Modifier.width(115.dp)
+                    modifier = Modifier.weight(0.45f)
                 )
                 Surface(
                     shape = RoundedCornerShape(12.dp),

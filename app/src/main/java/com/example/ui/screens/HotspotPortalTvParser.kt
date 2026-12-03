@@ -32,12 +32,15 @@ object HotspotPortalTvParser {
             }.getOrElse { emptyList() }
         } else emptyList()
 
-        val channelsSection = Regex("""<section class="channels" id="channels">(.*?)</section>""", RegexOption.DOT_MATCHES_ALL)
-            .find(html)?.groupValues?.get(1) ?: ""
+        val channelsStartTag = """<section class="channels" id="channels">"""
+        val secStart = html.indexOf(channelsStartTag)
+        val channelsSection = if (secStart >= 0) {
+            val contentStart = secStart + channelsStartTag.length
+            val secEnd = html.indexOf("</section>", contentStart)
+            if (secEnd > contentStart) html.substring(contentStart, secEnd) else ""
+        } else ""
 
-        val channelBlocks = Regex("""<div class="channel"([\s\S]*?)</div>\s*(?=<div class="channel"|$)""")
-            .findAll(channelsSection)
-        // More reliable split by '<div class="channel"'
+        // Reliable split by '<div class="channel"' without regex stack recursion
         val rawParts = channelsSection.split("""<div class="channel"""").drop(1)
         val parsedChannels = rawParts.mapIndexedNotNull { idx, raw ->
             val id = Regex("""data-id="([^"]+)"""").find(raw)?.groupValues?.get(1) ?: "ch_${idx + 1}"
@@ -82,52 +85,73 @@ object HotspotPortalTvParser {
         )
     }
 
+    private fun String.replaceRegexLiteral(regex: Regex, literal: String): String =
+        replace(regex) { literal }
+
+    private fun replaceBlockBetweenMarkers(
+        source: String,
+        startMarker: String,
+        endMarker: String,
+        replacement: String
+    ): String {
+        val startIdx = source.indexOf(startMarker)
+        if (startIdx < 0) return source
+        val endIdx = source.indexOf(endMarker, startIdx + startMarker.length)
+        if (endIdx < 0) return source
+        return buildString(source.length - (endIdx - startIdx) + replacement.length) {
+            append(source, 0, startIdx)
+            append(replacement)
+            append(source, endIdx + endMarker.length, source.length)
+        }
+    }
+
     fun applyTvConfigToHtml(originalHtml: String, config: HotspotPortalConfig): String {
         val tv = config.liveTv
         var html = originalHtml
 
-        html = html.replace(
+        html = html.replaceRegexLiteral(
             Regex("""<html\s+lang="ar"\s+dir="rtl"\s+data-template="[^"]*">"""),
             """<html lang="ar" dir="rtl" data-template="${escapeAttr(tv.themeTemplate)}">"""
         )
-        html = html.replace(
-            Regex("""<title>.*?</title>""", RegexOption.DOT_MATCHES_ALL),
+        html = html.replaceRegexLiteral(
+            Regex("""<title>[^<]*</title>""", RegexOption.IGNORE_CASE),
             "<title>${escapeText(tv.pageTitle)}</title>"
         )
-        html = html.replace(
+        html = html.replaceRegexLiteral(
             Regex("""<body(\s+class="[^"]*")?>"""),
             if (tv.defaultLightMode) """<body class="light-mode">""" else "<body>"
         )
-        html = html.replace(
-            Regex("""<img\s+src="[^"]*"\s+class="brand-logo-img"\s+alt="Logo">"""),
+        html = html.replaceRegexLiteral(
+            Regex("""<img\s+src="[^"]*"\s+class="brand-logo-img"\s+alt="Logo"[^>]*>"""),
             """<img src="${escapeAttr(tv.headerLogoSrc.ifBlank { "images/logo.png" })}" class="brand-logo-img" alt="Logo" onerror="this.src='images/logo.png'">"""
         )
-        html = html.replace(
-            Regex("""<div class="logo">.*?</div>""", RegexOption.DOT_MATCHES_ALL),
+        html = html.replaceRegexLiteral(
+            Regex("""<div class="logo">[\s\S]*?</div>"""),
             """<div class="logo">${escapeText(tv.headerBrandName)}</div>"""
         )
-        html = html.replace(
-            Regex("""<p class="poster-subtitle">.*?</p>""", RegexOption.DOT_MATCHES_ALL),
+        html = html.replaceRegexLiteral(
+            Regex("""<p class="poster-subtitle">[\s\S]*?</p>"""),
             """<p class="poster-subtitle">${escapeText(tv.headerBrandName)}</p>"""
         )
         html = html.replace(
-            Regex("""<a href="[^"]*" class="custom-action-btn schedule-btn-action"([^>]*)>"""),
-            """<a href="${escapeAttr(tv.scheduleUrl)}" class="custom-action-btn schedule-btn-action"$1>"""
-        )
-        html = html.replace(
+            Regex("""<a href="[^"]*" class="custom-action-btn schedule-btn-action"([^>]*)>""")
+        ) { m ->
+            """<a href="${escapeAttr(tv.scheduleUrl)}" class="custom-action-btn schedule-btn-action"${m.groupValues[1]}>"""
+        }
+        html = html.replaceRegexLiteral(
             Regex("""<a href="[^"]*" target="_blank" class="download-player-card" id="arixPlayerCard">"""),
             """<a href="${escapeAttr(tv.arixUrl)}" target="_blank" class="download-player-card" id="arixPlayerCard">"""
         )
-        html = html.replace(
-            Regex("""<div class="player-card-title">.*?</div>""", RegexOption.DOT_MATCHES_ALL),
+        html = html.replaceRegexLiteral(
+            Regex("""<div class="player-card-title">[\s\S]*?</div>"""),
             """<div class="player-card-title">${escapeText(tv.arixTitle)}</div>"""
         )
-        html = html.replace(
-            Regex("""<div class="player-card-desc">.*?</div>""", RegexOption.DOT_MATCHES_ALL),
+        html = html.replaceRegexLiteral(
+            Regex("""<div class="player-card-desc">[\s\S]*?</div>"""),
             """<div class="player-card-desc">${escapeText(tv.arixDesc)}</div>"""
         )
 
-        // Update slider section if slides are configured
+        // Update slider section cleanly via index markers
         val activeSlides = tv.slides.filter { it.enabled && it.imageUrl.isNotBlank() }
         val sliderMarkup = if (activeSlides.isNotEmpty()) {
             val slidesHtml = activeSlides.mapIndexed { idx, s ->
@@ -138,12 +162,12 @@ object HotspotPortalTvParser {
             }.joinToString("")
             """<!-- PRO_SLIDER_START --><div class="pro-slider-container"><div class="pro-slider-track-wrap">$slidesHtml</div></div><!-- PRO_SLIDER_END -->"""
         } else ""
-        html = html.replace(Regex("""<!-- PRO_SLIDER_START -->.*?<!-- PRO_SLIDER_END -->""", RegexOption.DOT_MATCHES_ALL), "")
+        html = replaceBlockBetweenMarkers(html, "<!-- PRO_SLIDER_START -->", "<!-- PRO_SLIDER_END -->", "")
         if (sliderMarkup.isNotEmpty()) {
             html = html.replace("<!-- شريط تصنيفات القنوات -->", "$sliderMarkup\n<!-- شريط تصنيفات القنوات -->")
         }
 
-        // Rebuild channels block cleanly
+        // Rebuild channels block safely without large regex DOT_MATCHES_ALL backtracking
         if (tv.channels.isNotEmpty()) {
             val catCounters = mutableMapOf<String, Int>()
             val channelHtml = tv.channels.sortedBy { it.order }.mapIndexed { idx, ch ->
@@ -152,8 +176,8 @@ object HotspotPortalTvParser {
                 catCounters[ch.category] = catOrd
                 val safeName = escapeAttr(ch.name)
                 val safeLogo = escapeAttr(ch.logoUrl.ifBlank { "images/logo.png" })
-                val safeNameJs = ch.name.replace("'", "\\'")
-                val safeIdJs = ch.id.replace("'", "\\'")
+                val safeNameJs = ch.name.replace("\\", "\\\\").replace("'", "\\'")
+                val safeIdJs = ch.id.replace("\\", "\\\\").replace("'", "\\'")
                 if (ch.isExternalIntent || ch.streamUrl.startsWith("intent://", ignoreCase = true)) {
                     val safeHref = escapeAttr(ch.streamUrl)
                     """
@@ -177,35 +201,37 @@ object HotspotPortalTvParser {
                 }
             }.joinToString("\n")
 
-            html = html.replace(
-                Regex("""<section class="channels" id="channels">.*?</section>""", RegexOption.DOT_MATCHES_ALL),
+            html = replaceBlockBetweenMarkers(
+                html,
+                """<section class="channels" id="channels">""",
+                "</section>",
                 "<section class=\"channels\" id=\"channels\">\n$channelHtml\n</section>"
             )
         }
 
-        // Update notices array & video ad config
+        // Update notices array & video ad config safely
         val noticesJson = JSONArray(tv.notices.ifEmpty { listOf("أهلاً بكم في خدمة البث المباشر") }).toString()
-        html = html.replace(
+        html = html.replaceRegexLiteral(
             Regex("""const\s+notices\s*=\s*\[[^\]]*\];"""),
             "const notices = $noticesJson;"
         )
         if (tv.notices.isNotEmpty()) {
-            html = html.replace(
-                Regex("""<p class="admin-message-content" id="adminNoticeText">.*?</p>"""),
+            html = html.replaceRegexLiteral(
+                Regex("""<p class="admin-message-content" id="adminNoticeText">[^<]*</p>"""),
                 """<p class="admin-message-content" id="adminNoticeText">${escapeText(tv.notices.first())}</p>"""
             )
         }
-        val safeAdUrl = tv.adVideoUrl.replace("\"", "\\\"")
-        html = html.replace(
+        val safeAdUrl = tv.adVideoUrl.replace("\\", "\\\\").replace("\"", "\\\"")
+        html = html.replaceRegexLiteral(
             Regex("""const\s+adVideoUrl\s*=\s*"[^"]*";"""),
             "const adVideoUrl = \"$safeAdUrl\";"
         )
-        html = html.replace(
+        html = html.replaceRegexLiteral(
             Regex("""const\s+adIntervalMinutes\s*=\s*\d+;"""),
             "const adIntervalMinutes = ${tv.adIntervalMinutes.coerceAtLeast(0)};"
         )
 
-        // Footer & Floating dock contacts
+        // Footer & Floating dock contacts safely without regex backtracking
         val waClean = config.whatsappNumber.filter { it.isDigit() }
         val phClean = config.phoneChip.filter { it.isDigit() }.ifBlank { config.footerPhone.filter { it.isDigit() } }
         val footerDockHtml = """
@@ -224,13 +250,23 @@ object HotspotPortalTvParser {
               </div>
             </div>
         """.trimIndent()
-        html = html.replace(
-            Regex("""<footer class="custom-footer">.*?<div class="floating-bottom-dock">.*?</div>\s*</div>""", RegexOption.DOT_MATCHES_ALL),
-            footerDockHtml
-        )
+        val footerStart = html.indexOf("""<footer class="custom-footer">""")
+        if (footerStart >= 0) {
+            val dockStart = html.indexOf("""<div class="floating-bottom-dock">""", footerStart)
+            if (dockStart >= 0) {
+                val barStart = html.indexOf("""<div class="floating-contact-bar">""", dockStart)
+                if (barStart >= 0) {
+                    val firstClose = html.indexOf("</div>", barStart)
+                    val secondClose = if (firstClose >= 0) html.indexOf("</div>", firstClose + 6) else -1
+                    if (secondClose >= 0) {
+                        html = html.substring(0, footerStart) + footerDockHtml + html.substring(secondClose + 6)
+                    }
+                }
+            }
+        }
 
-        // Remove cloudflare telemetry script if present so local Hotspot networks don't stall on blocked beacons
-        html = html.replace(Regex("""<script[^>]*cloudflareinsights\.com[^>]*></script>\s*"""), "")
+        // Remove cloudflare telemetry script if present
+        html = html.replaceRegexLiteral(Regex("""<script[^>]*cloudflareinsights\.com[^>]*></script>\s*"""), "")
 
         return html
     }

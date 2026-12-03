@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -27,6 +28,9 @@ import com.example.data.model.HotspotProfileEntity
 import com.example.ui.components.SysCrimson
 import com.example.ui.components.SysDeepBlue
 import com.example.ui.components.SysEmerald
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 @Composable
@@ -40,15 +44,21 @@ fun HotspotPortalBrandTab(
     onShowMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
 
     val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
-            HotspotPortalEngine.importPickedImageIntoBundle(context, uri, bundleDir, "images/logo.png")
-                .onSuccess {
+            coroutineScope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    HotspotPortalEngine.importPickedImageIntoBundle(context, uri, bundleDir, "images/logo.png")
+                }
+                res.onSuccess {
                     onConfigChange(config.copy(logoMode = "custom"))
                     onShowMessage("تم تحديث شعار البوابة من الاستوديو بنجاح ✓")
+                }.onFailure {
+                    onShowMessage("⚠️ تعذر تحميل الشعار: ${it.localizedMessage ?: "خطأ غير متوقع"}")
                 }
-                .onFailure { onShowMessage("⚠️ تعذر تحميل الشعار: ${it.localizedMessage}") }
+            }
         }
     }
 
@@ -117,28 +127,42 @@ fun HotspotPortalBrandTab(
 
             // Logo choice
             Text("شعار الشبكة في البوابة:", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = palette.titleColor)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+            ) {
                 FilterChip(
                     selected = config.logoMode == "bundle",
                     onClick = {
-                        HotspotPortalEngine.syncLogoChoiceToBundle(context, bundleDir, "bundle")
-                        onConfigChange(config.copy(logoMode = "bundle"))
+                        coroutineScope.launch {
+                            withContext(Dispatchers.IO) {
+                                HotspotPortalEngine.syncLogoChoiceToBundle(context, bundleDir, "bundle")
+                            }
+                            onConfigChange(config.copy(logoMode = "bundle"))
+                        }
                     },
                     label = { Text("شعار القالب", fontSize = 11.sp) }
                 )
                 FilterChip(
                     selected = config.logoMode == "app_logo",
                     onClick = {
-                        HotspotPortalEngine.syncLogoChoiceToBundle(context, bundleDir, "app_logo")
-                        onConfigChange(config.copy(logoMode = "app_logo"))
+                        coroutineScope.launch {
+                            withContext(Dispatchers.IO) {
+                                HotspotPortalEngine.syncLogoChoiceToBundle(context, bundleDir, "app_logo")
+                            }
+                            onConfigChange(config.copy(logoMode = "app_logo"))
+                        }
                     },
                     label = { Text("شعار التطبيق", fontSize = 11.sp) }
                 )
                 OutlinedButton(
                     onClick = {
-                        logoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        runCatching {
+                            logoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }.onFailure { onShowMessage("⚠️ تعذر فتح معرض الصور على هذا الجهاز") }
                     },
-                    modifier = Modifier.heightIn(min = 42.dp).testTag("portal_pick_logo_btn")
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("portal_pick_logo_btn")
                 ) {
                     Icon(Icons.Default.Image, contentDescription = "اختيار شعار من المعرض", modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
@@ -382,11 +406,14 @@ fun HotspotPortalBrandTab(
             containerColor = palette.cardBg,
             title = { Text("إضافة باقة للجدول", fontWeight = FontWeight.Bold, color = palette.titleColor) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = price, onValueChange = { price = it }, label = { Text("السعر (مثال: 500 ريال)") }, singleLine = true)
-                    OutlinedTextField(value = quota, onValueChange = { quota = it }, label = { Text("الرصيد (مثال: 2 جيجا)") }, singleLine = true)
-                    OutlinedTextField(value = validity, onValueChange = { validity = it }, label = { Text("الصلاحية (مثال: 30 يوم)") }, singleLine = true)
-                    OutlinedTextField(value = timeLimit, onValueChange = { timeLimit = it }, label = { Text("الوقت (مثال: مفتوح)") }, singleLine = true)
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(value = price, onValueChange = { price = it }, label = { Text("السعر (مثال: 500 ريال)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = quota, onValueChange = { quota = it }, label = { Text("الرصيد (مثال: 2 جيجا)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = validity, onValueChange = { validity = it }, label = { Text("الصلاحية (مثال: 30 يوم)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = timeLimit, onValueChange = { timeLimit = it }, label = { Text("الوقت (مثال: مفتوح)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {

@@ -58,6 +58,9 @@ class SecurityHardeningTest {
             hotspotDao = database.hotspotDao(),
             telegramConfigDao = database.telegramConfigDao(),
             cardTemplateDao = database.cardTemplateDao(),
+            advancedTelegramBotDao = database.advancedTelegramBotDao(),
+            customTelegramButtonDao = database.customTelegramButtonDao(),
+            cardBatchDao = database.cardBatchDao(),
             financialDao = database.financialDao(),
             soundEffectManager = SoundEffectManager(context),
             appContext = context

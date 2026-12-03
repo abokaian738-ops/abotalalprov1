@@ -6,7 +6,9 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -22,6 +24,9 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.components.SysCrimson
 import com.example.ui.components.SysDeepBlue
 import com.example.ui.components.SysEmerald
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 @Composable
@@ -35,6 +40,7 @@ fun HotspotPortalWalletsModalsTab(
     onShowMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     var pendingWalletIndex by remember { mutableStateOf<Int?>(null) }
     var editingWalletIdx by remember { mutableStateOf<Int?>(null) }
     var showAddModalDialog by remember { mutableStateOf(false) }
@@ -45,14 +51,21 @@ fun HotspotPortalWalletsModalsTab(
         if (uri != null && idx != null && idx in config.wallets.indices) {
             val w = config.wallets[idx]
             val relPath = "images/wallets/${w.id.ifBlank { "w_$idx" }}_${System.currentTimeMillis() % 1000}.jpg"
-            HotspotPortalEngine.importPickedImageIntoBundle(context, uri, bundleDir, relPath)
-                .onSuccess { savedRel ->
-                    val next = config.wallets.toMutableList()
-                    next[idx] = w.copy(imageRelPath = savedRel)
-                    onConfigChange(config.copy(wallets = next))
-                    onShowMessage("تم تحديث صورة محفظة [${w.name}] ✓")
+            coroutineScope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    HotspotPortalEngine.importPickedImageIntoBundle(context, uri, bundleDir, relPath)
                 }
-                .onFailure { onShowMessage("⚠️ تعذر تحميل الصورة: ${it.localizedMessage}") }
+                res.onSuccess { savedRel ->
+                    val next = config.wallets.toMutableList()
+                    if (idx in next.indices) {
+                        next[idx] = next[idx].copy(imageRelPath = savedRel)
+                        onConfigChange(config.copy(wallets = next))
+                        onShowMessage("تم تحديث صورة محفظة [${w.name}] ✓")
+                    }
+                }.onFailure {
+                    onShowMessage("⚠️ تعذر تحميل الصورة: ${it.localizedMessage ?: "خطأ غير متوقع"}")
+                }
+            }
         }
     }
 
@@ -122,7 +135,12 @@ fun HotspotPortalWalletsModalsTab(
                         IconButton(
                             onClick = {
                                 pendingWalletIndex = idx
-                                walletImagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                runCatching {
+                                    walletImagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                }.onFailure {
+                                    pendingWalletIndex = null
+                                    onShowMessage("⚠️ تعذر فتح معرض الصور على هذا الجهاز")
+                                }
                             },
                             modifier = Modifier.size(48.dp)
                         ) {
@@ -189,13 +207,13 @@ fun HotspotPortalWalletsModalsTab(
                     label = { Text("رسالة الشكر الختامية") },
                     modifier = Modifier.fillMaxWidth()
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("الإغلاق التلقائي: ${config.welcomeCountdownSeconds} ث", fontSize = 12.sp, color = palette.titleColor, modifier = Modifier.width(145.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("الإغلاق التلقائي: ${config.welcomeCountdownSeconds} ثانية", fontSize = 12.sp, color = palette.titleColor)
                     Slider(
                         value = config.welcomeCountdownSeconds.toFloat(),
                         onValueChange = { onConfigChange(config.copy(welcomeCountdownSeconds = it.toInt().coerceIn(3, 60))) },
                         valueRange = 3f..60f,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
                 PortalToggleRow("إظهار التاريخ الميلادي والهجري والوقت", config.welcomeShowDateBoxes, palette) {
@@ -289,10 +307,13 @@ fun HotspotPortalWalletsModalsTab(
                 containerColor = palette.cardBg,
                 title = { Text("تعديل محفظة ${w.name}", fontWeight = FontWeight.Bold, color = palette.titleColor) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = wName, onValueChange = { wName = it }, label = { Text("اسم المحفظة") }, singleLine = true)
-                        OutlinedTextField(value = wBadge, onValueChange = { wBadge = it }, label = { Text("النص الفرعي") }, singleLine = true)
-                        OutlinedTextField(value = wInst, onValueChange = { wInst = it }, label = { Text("تعليمات التحويل") }, minLines = 3)
+                    Column(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(value = wName, onValueChange = { wName = it }, label = { Text("اسم المحفظة") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = wBadge, onValueChange = { wBadge = it }, label = { Text("النص الفرعي") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = wInst, onValueChange = { wInst = it }, label = { Text("تعليمات التحويل") }, minLines = 3, modifier = Modifier.fillMaxWidth())
                     }
                 },
                 confirmButton = {
@@ -328,12 +349,15 @@ fun HotspotPortalWalletsModalsTab(
             containerColor = palette.cardBg,
             title = { Text("إضافة نافذة منبثقة", fontWeight = FontWeight.Bold, color = palette.titleColor) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = badge, onValueChange = { badge = it }, label = { Text("الشارة") }, singleLine = true)
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("العنوان") }, singleLine = true)
-                    OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("المحتوى") }, minLines = 2)
-                    OutlinedTextField(value = ctaText, onValueChange = { ctaText = it }, label = { Text("نص الزر") }, singleLine = true)
-                    OutlinedTextField(value = ctaUrl, onValueChange = { ctaUrl = it }, label = { Text("الرابط عند الضغط (اختياري)") }, singleLine = true)
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(value = badge, onValueChange = { badge = it }, label = { Text("الشارة") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("العنوان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("المحتوى") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = ctaText, onValueChange = { ctaText = it }, label = { Text("نص الزر") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = ctaUrl, onValueChange = { ctaUrl = it }, label = { Text("الرابط عند الضغط (اختياري)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     TargetPagesRow("صفحات الظهور", pages, palette) { pages = it }
                 }
             },

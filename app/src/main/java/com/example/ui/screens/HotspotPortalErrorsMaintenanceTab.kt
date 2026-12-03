@@ -2,7 +2,9 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -220,11 +222,14 @@ fun HotspotPortalErrorsMaintenanceTab(
                 containerColor = palette.cardBg,
                 title = { Text("تعديل رسالة خطأ المايكروتيك", fontWeight = FontWeight.Bold, color = palette.titleColor) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = rTitle, onValueChange = { rTitle = it }, label = { Text("العنوان المنبثق") }, singleLine = true)
-                        OutlinedTextField(value = rBadge, onValueChange = { rBadge = it }, label = { Text("الشارة") }, singleLine = true)
-                        OutlinedTextField(value = rMsg, onValueChange = { rMsg = it }, label = { Text("النص العربي للمشترك") }, minLines = 2)
-                        OutlinedTextField(value = rPat, onValueChange = { rPat = it }, label = { Text("كلمات المطابقة (Regex)") }, singleLine = true)
+                    Column(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(value = rTitle, onValueChange = { rTitle = it }, label = { Text("العنوان المنبثق") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = rBadge, onValueChange = { rBadge = it }, label = { Text("الشارة") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = rMsg, onValueChange = { rMsg = it }, label = { Text("النص العربي للمشترك") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = rPat, onValueChange = { rPat = it }, label = { Text("كلمات المطابقة (Regex)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
                 },
                 confirmButton = {
@@ -258,11 +263,14 @@ fun HotspotPortalErrorsMaintenanceTab(
             containerColor = palette.cardBg,
             title = { Text("إضافة قاعدة خطأ جديدة", fontWeight = FontWeight.Bold, color = palette.titleColor) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = rTitle, onValueChange = { rTitle = it }, label = { Text("العنوان") }, singleLine = true)
-                    OutlinedTextField(value = rBadge, onValueChange = { rBadge = it }, label = { Text("الشارة") }, singleLine = true)
-                    OutlinedTextField(value = rMsg, onValueChange = { rMsg = it }, label = { Text("الرسالة الظاهرة للمشترك") }, minLines = 2)
-                    OutlinedTextField(value = rPat, onValueChange = { rPat = it }, label = { Text("كلمات خطأ الراوتر/RADIUS") }, singleLine = true)
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(value = rTitle, onValueChange = { rTitle = it }, label = { Text("العنوان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = rBadge, onValueChange = { rBadge = it }, label = { Text("الشارة") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = rMsg, onValueChange = { rMsg = it }, label = { Text("الرسالة الظاهرة للمشترك") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = rPat, onValueChange = { rPat = it }, label = { Text("كلمات خطأ الراوتر/RADIUS") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {

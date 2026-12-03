@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
 import android.annotation.SuppressLint
+import android.content.Intent
+import android.net.Uri
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.BorderStroke
@@ -24,9 +28,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.ui.components.SysBrightBlue
+import com.example.ui.components.SysCrimson
 import com.example.ui.components.SysDeepBlue
 import com.example.ui.components.SysEmerald
-import com.example.ui.components.SysCrimson
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 data class PortalStudioPalette(
     val isDark: Boolean,
@@ -154,7 +160,7 @@ fun TargetPagesSelectorDialog(
         title = { Text(title, fontWeight = FontWeight.Bold, color = palette.titleColor, fontSize = 15.sp) },
         text = {
             Column(
-                modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -207,125 +213,227 @@ fun HotspotWebViewPreviewDialog(
     onDismiss: () -> Unit
 ) {
     val palette = PortalStudioPalette.from(isDarkTheme)
-    val htmlFiles = remember(bundle.dir) {
-        HotspotLoginPageManager.listBundleFiles(bundle.dir)
-            .filter { it.extension.lowercase() in listOf("html", "htm") }
-            .map { it.relativeTo(bundle.dir).path.replace('\\', '/') }
+    val htmlFiles by produceState<List<String>>(initialValue = emptyList(), key1 = bundle.dir) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                HotspotLoginPageManager.listBundleFiles(bundle.dir)
+                    .filter { it.extension.lowercase() in listOf("html", "htm") }
+                    .map { it.relativeTo(bundle.dir).path.replace('\\', '/') }
+            }.getOrDefault(emptyList())
+        }
     }
+
     var activeFile by remember(initialFileName, htmlFiles) {
         mutableStateOf(
             htmlFiles.firstOrNull { it.equals(initialFileName, true) }
                 ?: htmlFiles.firstOrNull { it.equals("login.html", true) }
                 ?: htmlFiles.firstOrNull()
-                ?: "login.html"
+                ?: initialFileName.ifBlank { "login.html" }
         )
     }
     var simulatedError by remember(initialSimulatedError) { mutableStateOf(initialSimulatedError) }
     var mobileViewport by remember { mutableStateOf(true) }
     var reloadNonce by remember { mutableIntStateOf(0) }
+    var webViewInitError by remember { mutableStateOf<String?>(null) }
+    var webViewInstance by remember { mutableStateOf<WebView?>(null) }
 
-    val previewHtml = remember(bundle.dir, activeFile, simulatedError, reloadNonce) {
-        HotspotLoginPageManager.buildWebViewPreviewHtml(bundle.dir, activeFile, simulatedError)
+    val previewHtml by produceState<String?>(
+        initialValue = null,
+        bundle.dir,
+        activeFile,
+        simulatedError,
+        reloadNonce
+    ) {
+        value = null
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                HotspotLoginPageManager.buildWebViewPreviewHtml(bundle.dir, activeFile, simulatedError)
+            }.getOrElse {
+                "<html><body dir='rtl'><h3>تعذر تحميل المعاينة</h3></body></html>"
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching {
+                webViewInstance?.apply {
+                    stopLoading()
+                    loadUrl("about:blank")
+                    removeAllViews()
+                    destroy()
+                }
+            }
+            webViewInstance = null
+        }
     }
 
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
-            modifier = Modifier.fillMaxSize().padding(10.dp),
-            shape = RoundedCornerShape(20.dp),
-            color = palette.cardBg,
-            border = BorderStroke(1.dp, palette.cardBorder)
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("معاينة حية: ${bundle.name}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = palette.titleColor)
-                        Text("محاكاة كاملة لمتغيرات المايكروتيك والصفحات", fontSize = 11.sp, color = palette.accentBlue)
+        Box(modifier = Modifier.fillMaxSize().padding(10.dp), contentAlignment = Alignment.Center) {
+            Surface(
+                modifier = Modifier.fillMaxSize().widthIn(max = 900.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = palette.cardBg,
+                border = BorderStroke(1.dp, palette.cardBorder)
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("معاينة حية: ${bundle.name}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = palette.titleColor)
+                            Text("محاكاة كاملة لمتغيرات المايكروتيك والصفحات", fontSize = 11.sp, color = palette.accentBlue)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { mobileViewport = !mobileViewport }, modifier = Modifier.size(48.dp)) {
+                                Icon(
+                                    if (mobileViewport) Icons.Default.PhoneAndroid else Icons.Default.DesktopWindows,
+                                    contentDescription = "تبديل حجم الشاشة",
+                                    tint = palette.accentBlue
+                                )
+                            }
+                            IconButton(onClick = { reloadNonce++ }, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.Default.Refresh, contentDescription = "إعادة تحميل المعاينة", tint = palette.accentBlue)
+                            }
+                            IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp).testTag("hs_login_preview_close_btn")) {
+                                Icon(Icons.Default.Close, contentDescription = "إغلاق المعاينة", tint = palette.titleColor)
+                            }
+                        }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { mobileViewport = !mobileViewport }, modifier = Modifier.size(48.dp)) {
-                            Icon(
-                                if (mobileViewport) Icons.Default.PhoneAndroid else Icons.Default.DesktopWindows,
-                                contentDescription = "تبديل حجم الشاشة",
-                                tint = palette.accentBlue
-                            )
-                        }
-                        IconButton(onClick = { reloadNonce++ }, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Default.Refresh, contentDescription = "إعادة تحميل المعاينة", tint = palette.accentBlue)
-                        }
-                        IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp).testTag("hs_login_preview_close_btn")) {
-                            Icon(Icons.Default.Close, contentDescription = "إغلاق المعاينة", tint = palette.titleColor)
-                        }
-                    }
-                }
 
-                // Page switcher + Quick Simulated Error tester chips
-                if (htmlFiles.isNotEmpty()) {
+                    if (htmlFiles.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            htmlFiles.forEach { fileName ->
+                                FilterChip(
+                                    selected = activeFile == fileName,
+                                    onClick = { activeFile = fileName },
+                                    label = { Text(fileName, fontSize = 11.sp) }
+                                )
+                            }
+                        }
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        htmlFiles.forEach { fileName ->
+                        Text("محاكاة خطأ:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = palette.subtitleColor)
+                        listOf(
+                            "بدون خطأ" to "",
+                            "مستخدم في جهاز آخر" to "user already logged in - simultaneous session limit reached",
+                            "كرت منتهي الصلاحية" to "card expired / out of validity",
+                            "نفاد الرصيد" to "traffic limit reached / no quota left",
+                            "غير موجود" to "invalid username or password"
+                        ).forEach { (label, errStr) ->
                             FilterChip(
-                                selected = activeFile == fileName,
-                                onClick = { activeFile = fileName },
-                                label = { Text(fileName, fontSize = 11.sp) }
+                                selected = simulatedError == errStr && (errStr.isNotEmpty() || simulatedError.isEmpty()),
+                                onClick = { simulatedError = errStr; reloadNonce++ },
+                                label = { Text(label, fontSize = 10.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = if (errStr.isEmpty()) SysEmerald else SysCrimson,
+                                    selectedLabelColor = Color.White
+                                )
                             )
                         }
                     }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("محاكاة خطأ:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = palette.subtitleColor)
-                    listOf(
-                        "بدون خطأ" to "",
-                        "مستخدم في جهاز آخر" to "user already logged in - simultaneous session limit reached",
-                        "كرت منتهي الصلاحية" to "card expired / out of validity",
-                        "نفاد الرصيد" to "traffic limit reached / no quota left",
-                        "غير موجود" to "invalid username or password"
-                    ).forEach { (label, errStr) ->
-                        FilterChip(
-                            selected = simulatedError == errStr && (errStr.isNotEmpty() || simulatedError.isEmpty()),
-                            onClick = { simulatedError = errStr; reloadNonce++ },
-                            label = { Text(label, fontSize = 10.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = if (errStr.isEmpty()) SysEmerald else SysCrimson,
-                                selectedLabelColor = Color.White
-                            )
-                        )
-                    }
-                }
 
-                HorizontalDivider(color = palette.cardBorder)
+                    HorizontalDivider(color = palette.cardBorder)
 
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                    val widthMod = if (mobileViewport) Modifier.widthIn(max = 430.dp).fillMaxHeight() else Modifier.fillMaxSize()
-                    AndroidView(
-                        modifier = widthMod,
-                        factory = { ctx ->
-                            WebView(ctx).apply {
-                                webViewClient = WebViewClient()
-                                settings.javaScriptEnabled = true
-                                settings.domStorageEnabled = true
-                                settings.allowFileAccess = true
-                                settings.allowContentAccess = false
-                                settings.useWideViewPort = true
-                                settings.loadWithOverviewMode = true
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        when {
+                            webViewInitError != null -> {
+                                Column(
+                                    modifier = Modifier.padding(20.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(Icons.Default.WebAssetOff, contentDescription = null, tint = SysCrimson, modifier = Modifier.size(40.dp))
+                                    Text(
+                                        "تعذر فتح محرك المعاينة (Android System WebView) على هذا الجهاز مؤقتاً.",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = palette.titleColor
+                                    )
+                                    Text(webViewInitError ?: "", fontSize = 11.sp, color = palette.subtitleColor)
+                                }
                             }
-                        },
-                        update = { webView ->
-                            webView.loadDataWithBaseURL("file://${bundle.dir.absolutePath}/", previewHtml, "text/html", "UTF-8", null)
+                            previewHtml == null -> {
+                                CircularProgressIndicator(color = palette.accentBlue)
+                            }
+                            else -> {
+                                val htmlBody = previewHtml ?: ""
+                                val widthMod = if (mobileViewport) Modifier.widthIn(max = 430.dp).fillMaxHeight() else Modifier.fillMaxSize()
+                                AndroidView(
+                                    modifier = widthMod,
+                                    factory = { ctx ->
+                                        val created = runCatching {
+                                            WebView(ctx).apply {
+                                                webViewClient = object : WebViewClient() {
+                                                    override fun shouldOverrideUrlLoading(
+                                                        view: WebView?,
+                                                        request: WebResourceRequest?
+                                                    ): Boolean {
+                                                        val targetUri = request?.url ?: return false
+                                                        val scheme = targetUri.scheme?.lowercase().orEmpty()
+                                                        if (scheme == "file" || scheme == "about" || scheme == "data" || scheme == "blob") {
+                                                            return false
+                                                        }
+                                                        if (scheme == "http" || scheme == "https" || scheme == "tel" || scheme == "mailto" || scheme == "sms" || scheme == "whatsapp") {
+                                                            runCatching {
+                                                                ctx.startActivity(Intent(Intent.ACTION_VIEW, targetUri).apply {
+                                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                                })
+                                                            }
+                                                            return true
+                                                        }
+                                                        if (scheme == "intent") {
+                                                            runCatching {
+                                                                val intent = Intent.parseUri(targetUri.toString(), Intent.URI_INTENT_SCHEME)
+                                                                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                                ctx.startActivity(intent)
+                                                            }
+                                                            return true
+                                                        }
+                                                        return true
+                                                    }
+                                                }
+                                                settings.javaScriptEnabled = true
+                                                settings.domStorageEnabled = true
+                                                settings.allowFileAccess = true
+                                                settings.allowContentAccess = false
+                                                settings.useWideViewPort = true
+                                                settings.loadWithOverviewMode = true
+                                                settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                                            }
+                                        }.getOrElse { err ->
+                                            webViewInitError = err.localizedMessage ?: "WebView unavailable"
+                                            null
+                                        }
+                                        webViewInstance = created
+                                        created ?: android.widget.FrameLayout(ctx)
+                                    },
+                                    update = { view ->
+                                        val wv = view as? WebView ?: return@AndroidView
+                                        val prevKey = wv.tag as? Int
+                                        val nextKey = (activeFile + "|" + simulatedError + "|" + reloadNonce + "|" + htmlBody.hashCode()).hashCode()
+                                        if (prevKey != nextKey) {
+                                            wv.tag = nextKey
+                                            val baseUrl = Uri.fromFile(bundle.dir).toString().trimEnd('/') + "/"
+                                            wv.loadDataWithBaseURL(baseUrl, htmlBody, "text/html", "UTF-8", null)
+                                        }
+                                    }
+                                )
+                            }
                         }
-                    )
+                    }
                 }
             }
         }
@@ -345,13 +453,15 @@ fun HotspotNewFileDialog(
         containerColor = palette.cardBg,
         title = { Text("إنشاء ملف جديد", fontWeight = FontWeight.Bold, color = palette.titleColor) },
         text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text("اسم الملف (مثال: offers.html)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
+            Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("اسم الملف (مثال: offers.html)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         },
         confirmButton = {
             Button(
@@ -382,13 +492,15 @@ fun HotspotDuplicateBundleDialog(
         containerColor = palette.cardBg,
         title = { Text("إنشاء نسخة مخصصة", fontWeight = FontWeight.Bold, color = palette.titleColor) },
         text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text("اسم الصفحة الجديدة") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
+            Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("اسم الصفحة الجديدة") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         },
         confirmButton = {
             Button(
@@ -404,3 +516,4 @@ fun HotspotDuplicateBundleDialog(
         }
     )
 }
+

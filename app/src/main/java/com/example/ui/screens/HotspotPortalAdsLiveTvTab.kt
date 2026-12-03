@@ -9,6 +9,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -27,6 +28,9 @@ import com.example.ui.components.SysAmber
 import com.example.ui.components.SysCrimson
 import com.example.ui.components.SysDeepBlue
 import com.example.ui.components.SysEmerald
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 @Composable
@@ -44,6 +48,7 @@ fun HotspotPortalAdsLiveTvTab(
     onShowMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
 
     var notifTitle by remember { mutableStateOf("تنبيه من الإدارة") }
     var notifBody by remember { mutableStateOf("") }
@@ -59,27 +64,51 @@ fun HotspotPortalAdsLiveTvTab(
 
     val tvHeaderLogoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         if (uri != null) {
-            HotspotPortalEngine.importPickedImageIntoBundle(context, uri, bundleDir, "images/tv_logo.png")
-                .onSuccess { rel ->
+            coroutineScope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    HotspotPortalEngine.importPickedImageIntoBundle(context, uri, bundleDir, "images/tv_logo.png")
+                }
+                res.onSuccess { rel ->
                     onConfigChange(config.copy(liveTv = config.liveTv.copy(headerLogoSrc = rel)))
                     onShowMessage("تم تحديث شعار صفحة البث المباشر ✓")
+                }.onFailure {
+                    onShowMessage("⚠️ تعذر تحميل الشعار: ${it.localizedMessage ?: "خطأ"}")
                 }
+            }
         }
     }
 
     val adImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         if (uri != null) {
             val rel = "images/ads/ad_${System.currentTimeMillis() % 100000}.jpg"
-            HotspotPortalEngine.importPickedImageIntoBundle(context, uri, bundleDir, rel)
-                .onSuccess { adDraftImagePath = it; onShowMessage("تم إرفاق صورة الإعلان ✓") }
+            coroutineScope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    HotspotPortalEngine.importPickedImageIntoBundle(context, uri, bundleDir, rel)
+                }
+                res.onSuccess {
+                    adDraftImagePath = it
+                    onShowMessage("تم إرفاق صورة الإعلان ✓")
+                }.onFailure {
+                    onShowMessage("⚠️ تعذر تحميل الصورة: ${it.localizedMessage ?: "خطأ"}")
+                }
+            }
         }
     }
 
     val chLogoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         if (uri != null) {
             val rel = "images/channels/ch_${System.currentTimeMillis() % 100000}.png"
-            HotspotPortalEngine.importPickedImageIntoBundle(context, uri, bundleDir, rel)
-                .onSuccess { channelDraftLogo = it; onShowMessage("تم إرفاق شعار القناة ✓") }
+            coroutineScope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    HotspotPortalEngine.importPickedImageIntoBundle(context, uri, bundleDir, rel)
+                }
+                res.onSuccess {
+                    channelDraftLogo = it
+                    onShowMessage("تم إرفاق شعار القناة ✓")
+                }.onFailure {
+                    onShowMessage("⚠️ تعذر تحميل الشعار: ${it.localizedMessage ?: "خطأ"}")
+                }
+            }
         }
     }
 
@@ -235,7 +264,11 @@ fun HotspotPortalAdsLiveTvTab(
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedButton(
-                    onClick = { tvHeaderLogoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    onClick = {
+                        runCatching {
+                            tvHeaderLogoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }.onFailure { onShowMessage("⚠️ تعذر فتح معرض الصور على هذا الجهاز") }
+                    },
                     modifier = Modifier.heightIn(min = 56.dp)
                 ) { Text("تغيير الشعار", fontSize = 11.sp) }
             }
@@ -362,19 +395,29 @@ fun HotspotPortalAdsLiveTvTab(
             containerColor = palette.cardBg,
             title = { Text("إضافة إعلان مصور", fontWeight = FontWeight.Bold, color = palette.titleColor) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { adImagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            runCatching {
+                                adImagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            }.onFailure { onShowMessage("⚠️ تعذر فتح معرض الصور على هذا الجهاز") }
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
                         Text(if (adDraftImagePath.isBlank()) "اختيار صورة الإعلان من المعرض" else "تم إرفاق: $adDraftImagePath", fontSize = 12.sp)
                     }
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان الإعلان") }, singleLine = true)
-                    OutlinedTextField(value = sub, onValueChange = { sub = it }, label = { Text("وصف مختصر") })
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان الإعلان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = sub, onValueChange = { sub = it }, label = { Text("وصف مختصر") }, modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                         listOf("top" to "أعلى", "middle" to "وسط", "bottom" to "أسفل").forEach { (k, lbl) ->
                             FilterChip(selected = place == k, onClick = { place = k }, label = { Text(lbl, fontSize = 11.sp) })
                         }
                     }
-                    OutlinedTextField(value = cta, onValueChange = { cta = it }, label = { Text("نص الزر") }, singleLine = true)
-                    OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("رابط الزر") }, singleLine = true)
+                    OutlinedTextField(value = cta, onValueChange = { cta = it }, label = { Text("نص الزر") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("رابط الزر") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     TargetPagesRow("صفحات الإعلان", pages, palette) { pages = it }
                 }
             },
@@ -406,16 +449,26 @@ fun HotspotPortalAdsLiveTvTab(
             containerColor = palette.cardBg,
             title = { Text(if (prev == null) "إضافة قناة بث جديدة" else "تعديل ${prev.name}", fontWeight = FontWeight.Bold, color = palette.titleColor) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("اسم القناة") }, singleLine = true)
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("اسم القناة") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                         listOf("sport" to "رياضة", "news" to "أخبار", "kids" to "أطفال", "monoat" to "منوعات", "islam" to "قرآن").forEach { (k, lbl) ->
                             FilterChip(selected = category == k, onClick = { category = k }, label = { Text(lbl, fontSize = 11.sp) })
                         }
                     }
-                    OutlinedTextField(value = streamUrl, onValueChange = { streamUrl = it }, label = { Text("رابط البث (.m3u8 أو intent://)") }, singleLine = true)
-                    OutlinedTextField(value = channelDraftLogo, onValueChange = { channelDraftLogo = it }, label = { Text("رابط أو مسار الشعار") }, singleLine = true)
-                    OutlinedButton(onClick = { chLogoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(value = streamUrl, onValueChange = { streamUrl = it }, label = { Text("رابط البث (.m3u8 أو intent://)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = channelDraftLogo, onValueChange = { channelDraftLogo = it }, label = { Text("رابط أو مسار الشعار") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedButton(
+                        onClick = {
+                            runCatching {
+                                chLogoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            }.onFailure { onShowMessage("⚠️ تعذر فتح معرض الصور على هذا الجهاز") }
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
                         Text("رفع شعار القناة من المعرض", fontSize = 11.sp)
                     }
                     PortalToggleRow("تشغيل عبر مشغل خارجي (ARIX Intent)", isExt, palette) { isExt = it }
