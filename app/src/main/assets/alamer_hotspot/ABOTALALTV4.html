@@ -1,0 +1,1843 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-template="modern_grid">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="referrer" content="no-referrer">
+  <title>الأمير نت | البث المباشر</title>
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <style>
+    :root {
+      --bg-dark: #090d16;
+      --card-dark: #131b2e;
+      --text-dark: #f1f5f9;
+      --accent-color: #2563eb;
+      --accent-glow: rgba(37, 99, 235, 0.4);
+      --brand-gradient: linear-gradient(45deg, #3b82f6, #60a5fa, #93c5fd);
+      --notice-bg: linear-gradient(135deg, rgba(30, 58, 138, 0.45), rgba(15, 23, 42, 0.85));
+      --theme-border: #3b82f6;
+      --bg-light: #f1f5f9;
+      --card-light: #ffffff;
+      --text-light: #0f172a;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { max-width: 100%; overflow-x: hidden; margin: 0; padding: 0; }
+    
+    body { 
+      background-color: var(--bg-dark); 
+      color: var(--text-dark); 
+      font-family: 'Tajawal', sans-serif; 
+      padding-bottom: 95px; 
+      direction: rtl; 
+      transition: background-color 0.4s ease, color 0.4s ease;
+    }
+    body.light-mode { background-color: #f8fafc !important; color: #0f172a !important; }
+
+    /* تأثيرات التوهج الإضافية لثيمات الـ PRO المتطورة */
+    
+    /* [1] القالب الافتراضي: modern_grid */
+    html[data-template="modern_grid"] .channels {
+      display: grid !important;
+      grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)) !important;
+      gap: 10px !important;
+    }
+    html[data-template="modern_grid"] .channel {
+      background: var(--card-dark) !important;
+      border-radius: 16px !important;
+      padding: 12px 8px !important;
+      flex-direction: column !important;
+      border: 1.5px solid rgba(255, 255, 255, 0.08) !important;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15) !important;
+    }
+    body.light-mode html[data-template="modern_grid"] .channel {
+      background: #ffffff !important;
+      border: 1.5px solid #cbd5e1 !important;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.04) !important;
+    }
+    html[data-template="modern_grid"] .channel img {
+      width: 50px !important; height: 50px !important; min-width: 50px !important;
+      border-radius: 50% !important; order: 1 !important;
+    }
+    html[data-template="modern_grid"] .channel-name {
+      font-size: 0.74rem !important; font-weight: 700 !important; order: 2 !important;
+      color: var(--text-dark);
+    }
+    body.light-mode html[data-template="modern_grid"] .channel-name {
+      color: #0f172a !important;
+    }
+    html[data-template="modern_grid"] .needs-player-badge {
+      order: 3 !important;
+    }
+
+    /* [2] القالب الرياضي: sport_dark */
+    html[data-template="sport_dark"] body {
+      background: radial-gradient(circle at center, #062414 0%, #03130a 60%, #010804 100%) !important;
+      background-attachment: fixed !important;
+      color: #f1f5f9 !important;
+    }
+    html[data-template="sport_dark"] .tv-frame {
+      border: 3px solid #10b981 !important;
+      box-shadow: 0 0 40px rgba(16, 185, 129, 0.35), inset 0 0 25px rgba(0,0,0,0.9) !important;
+      background: #020805 !important;
+    }
+    html[data-template="sport_dark"] .channels {
+      display: grid !important;
+      grid-template-columns: repeat(2, 1fr) !important;
+      gap: 12px !important;
+      max-width: 1200px !important;
+      margin: 0 auto !important;
+    }
+    @media (min-width: 768px) {
+      html[data-template="sport_dark"] .channels {
+        grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)) !important;
+      }
+    }
+    html[data-template="sport_dark"] .channel {
+      border: 1.5px solid rgba(16, 185, 129, 0.3) !important;
+      background: linear-gradient(145deg, rgba(6, 40, 22, 0.85), rgba(3, 20, 11, 0.95)) !important;
+      border-radius: 16px !important;
+      padding: 14px 10px !important;
+      flex-direction: column !important;
+    }
+    html[data-template="sport_dark"] .channel img {
+      width: 65px !important; height: 65px !important; min-width: 65px !important;
+      border-radius: 50% !important; order: 1 !important;
+    }
+    html[data-template="sport_dark"] .channel-name {
+      font-size: 0.78rem !important; font-weight: 800 !important; order: 2 !important;
+      color: #ffffff !important;
+    }
+    html[data-template="sport_dark"] .needs-player-badge {
+      order: 3 !important;
+    }
+    html[data-template="sport_dark"] .header-wrapper {
+      background: linear-gradient(180deg, rgba(3, 27, 14, 0.98), rgba(2, 15, 8, 0.95)) !important;
+      border-bottom: 2px solid #10b981 !important;
+      box-shadow: 0 6px 25px rgba(16, 185, 129, 0.25) !important;
+    }
+    html[data-template="sport_dark"] .current-channel-badge,
+    html[data-template="sport_dark"] .admin-notice-card,
+    html[data-template="sport_dark"] .search-slide-bar,
+    html[data-template="sport_dark"] .download-player-card,
+    html[data-template="sport_dark"] .floating-contact-bar,
+    html[data-template="sport_dark"] .network-badge-strip,
+    html[data-template="sport_dark"] .custom-footer {
+      background: rgba(3, 20, 11, 0.95) !important;
+      color: #f1f5f9 !important;
+      border-color: rgba(16, 185, 129, 0.3) !important;
+    }
+    html[data-template="sport_dark"] .admin-message-content { color: #f1f5f9 !important; }
+    html[data-template="sport_dark"] .rights-text { color: #94a3b8 !important; }
+    html[data-template="sport_dark"] .search-box-compact {
+      background: #020805 !important;
+      color: #ffffff !important;
+      border: 1.5px solid rgba(16, 185, 129, 0.3) !important;
+    }
+    html[data-template="sport_dark"] .cat-pill {
+      background: rgba(6, 40, 22, 0.8) !important;
+      color: #94a3b8 !important;
+      border: 1px solid rgba(16, 185, 129, 0.25) !important;
+    }
+    html[data-template="sport_dark"] .cat-pill.active {
+      background: var(--accent-color) !important;
+      color: #ffffff !important;
+    }
+    html[data-template="sport_dark"] .categories-dropdown-select {
+      background: #020805 !important;
+      color: #ffffff !important;
+      border: 1.5px solid var(--accent-color) !important;
+    }
+    html[data-template="sport_dark"] .fav-star-btn {
+      background: rgba(0, 0, 0, 0.6) !important;
+      color: #94a3b8 !important;
+    }
+    html[data-template="sport_dark"] .fav-star-btn.is-fav {
+      color: #facc15 !important;
+      background: rgba(0, 0, 0, 0.85) !important;
+    }
+
+    /* التصميم العام */
+    .channels { padding: 0.8rem 1rem; max-width: 1200px; margin: 0 auto; width: 100%; position: relative; z-index: 2; }
+    .channel { 
+      position: relative; cursor: pointer; display: flex; align-items: center; justify-content: center; 
+      text-align: center; gap: 6px; text-decoration: none; color: inherit; transition: all 0.25s ease;
+    }
+    .channel:hover { transform: translateY(-2px); border-color: var(--accent-color); }
+    body.light-mode .channel { background: #ffffff !important; border-color: #cbd5e1 !important; color: #0f172a !important; }
+    
+    .channel.current-active { 
+      border-color: var(--accent-color); 
+      background: linear-gradient(145deg, rgba(19, 27, 46, 0.95), rgba(6, 78, 59, 0.4)); 
+      box-shadow: 0 0 20px var(--accent-glow); 
+    }
+    body.light-mode .channel.current-active {
+      background: #ecfdf5 !important;
+      border-color: var(--accent-color) !important;
+      box-shadow: 0 0 15px rgba(16, 185, 129, 0.25) !important;
+    }
+
+    .channel img { 
+      border-radius: 50%; object-fit: cover; background: #000; border: 2px solid var(--accent-color);
+      box-shadow: 0 3px 10px rgba(0,0,0,0.4);
+    }
+    body.light-mode .channel img { box-shadow: 0 3px 8px rgba(0,0,0,0.1) !important; }
+
+    .channel-name { 
+      font-size: 0.74rem; font-weight: 700; white-space: nowrap; overflow: hidden; 
+      text-overflow: ellipsis; width: 100%; color: #ffffff;
+    }
+    body.light-mode .channel-name { color: #0f172a !important; font-weight: 800 !important; }
+
+    .needs-player-badge { 
+      font-size: 0.55rem; font-weight: 900; color: #ff477e; background: rgba(255, 71, 126, 0.12); 
+      padding: 2px 4px; border-radius: 4px; border: 1px solid rgba(255, 71, 126, 0.3); margin-top: 2px; display: inline-block; 
+    }
+    body.light-mode .needs-player-badge {
+      color: #e11d48 !important;
+      background: #ffe4e6 !important;
+      border-color: #fda4af !important;
+    }
+
+    .fav-star-btn { 
+      position: absolute; top: 6px; right: 6px; background: rgba(0, 0, 0, 0.6); 
+      border-radius: 50%; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; 
+      font-size: 11px; color: #94a3b8; cursor: pointer; z-index: 10; transition: transform 0.2s; 
+    }
+    body.light-mode .fav-star-btn { background: rgba(241, 245, 249, 0.9) !important; color: #64748b !important; }
+    .fav-star-btn:hover { transform: scale(1.15); }
+    .fav-star-btn.is-fav { color: #facc15; background: rgba(0, 0, 0, 0.85); transform: scale(1.1); }
+    body.light-mode .fav-star-btn.is-fav { color: #ca8a04 !important; background: #fef9c3 !important; }
+
+    .header-wrapper { 
+      position: sticky; top: 0; z-index: 100; background: rgba(13, 19, 36, 0.88); 
+      backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); 
+      border-bottom: 1.5px solid rgba(255,255,255,0.08); box-shadow: 0 10px 30px rgba(0,0,0,0.5); width: 100%; 
+    }
+    body.light-mode .header-wrapper { background: rgba(255, 255, 255, 0.95) !important; border-bottom-color: #cbd5e1 !important; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05) !important; }
+    
+    header { padding: 0.6rem 1rem; display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; }
+    .brand-container { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-logo-img { width: 38px; height: 38px; min-width: 38px; border-radius: 50%; object-fit: cover; border: 2px solid var(--accent-color); background: #000; flex-shrink: 0; box-shadow: 0 0 12px var(--accent-glow); }
+    .logo { font-weight: 900; font-size: 1.05rem; background: var(--brand-gradient); -webkit-background-clip: text; -webkit-text-fill-color: transparent; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.5px; }
+    
+    .header-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    
+    html[data-template="sport_dark"] .header-btn:has(#modeIcon),
+    html[data-template="sport_dark"] .header-btn:not(#searchToggleBtn) {
+      display: none !important;
+    }
+
+    .header-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 0.38rem 0.75rem; border-radius: 10px; background: rgba(255, 255, 255, 0.08); color: #e2e8f0; font-size: 0.75rem; font-weight: 800; cursor: pointer; border: 1px solid rgba(255, 255, 255, 0.12); font-family: inherit; transition: all 0.25s; }
+    .header-btn:hover, .header-btn.active { background: var(--accent-color); color: #ffffff; box-shadow: 0 0 12px var(--accent-glow); }
+    body.light-mode .header-btn { background: #f1f5f9 !important; color: #0f172a !important; border: 1px solid #cbd5e1 !important; }
+
+    .leagues-showcase-container {
+      display: none;
+      width: 100%;
+      height: 60px;
+      position: relative;
+      overflow: hidden;
+      background: rgba(2, 15, 8, 0.95);
+      border-bottom: 1.5px solid rgba(16, 185, 129, 0.3);
+      margin-top: 2px;
+      border-radius: 0 0 12px 12px;
+      box-shadow: inset 0 0 15px rgba(0,0,0,0.8);
+      align-items: center;
+      justify-content: center;
+      gap: 15px;
+      padding: 0 10px;
+    }
+    html[data-template="sport_dark"] .leagues-showcase-container {
+      display: flex;
+    }
+
+    .league-logo-item {
+      height: 40px;
+      width: 40px;
+      object-fit: contain;
+      visibility: hidden;
+      opacity: 0;
+      transform: translateY(25px) scale(0.6);
+      transition: opacity 0.4s ease, transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), visibility 0.4s;
+      filter: drop-shadow(0 0 6px rgba(16, 185, 129, 0.5));
+    }
+
+    .league-logo-item.show {
+      visibility: visible;
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .league-logo-item.hide {
+      visibility: hidden;
+      opacity: 0;
+      transform: translateY(-25px) scale(0.6);
+      transition: opacity 0.4s ease, transform 0.4s ease-in, visibility 0.4s;
+    }
+
+    html[data-template="sport_dark"] .custom-footer {
+      background: linear-gradient(180deg, transparent, #020f07) !important;
+      border-top: 2px solid rgba(16, 185, 129, 0.3) !important;
+      box-shadow: inset 0 10px 20px rgba(0, 0, 0, 0.5);
+    }
+    html[data-template="sport_dark"] .rights-text {
+      color: #34d399 !important;
+      font-weight: 800 !important;
+      letter-spacing: 0.5px;
+    }
+
+    .search-slide-bar { max-height: 0; overflow: hidden; transition: max-height 0.3s cubic-bezier(0.4, 0, 0.2, 1), padding 0.3s ease; background: rgba(15, 23, 42, 0.95); border-top: 1px solid transparent; padding: 0 12px; width: 100%; }
+    .search-slide-bar.open { max-height: 65px; padding: 10px 14px; border-top-color: rgba(255, 255, 255, 0.08); }
+    body.light-mode .search-slide-bar { background: #e2e8f0 !important; border-top-color: #cbd5e1 !important; }
+    
+    .search-inner { position: relative; max-width: 600px; width: 100%; margin: 0 auto; display: flex; align-items: center; }
+    .search-icon-inside { position: absolute; right: 14px; color: #94a3b8; font-size: 14px; pointer-events: none; }
+    body.light-mode .search-icon-inside { color: #64748b !important; }
+
+    .search-box-compact { width: 100%; padding: 9px 36px 9px 16px; border-radius: 25px; border: 1.5px solid rgba(255, 255, 255, 0.15); background: var(--card-dark); color: var(--text-dark); font-family: 'Tajawal', sans-serif; font-size: 0.85rem; outline: none; }
+    body.light-mode .search-box-compact { background: #ffffff !important; border: 1.5px solid #94a3b8 !important; color: #0f172a !important; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+
+    .sub-header-bar { 
+      display: flex; 
+      align-items: center; 
+      justify-content: center; 
+      gap: 12px; 
+      padding: 0.55rem 1rem 0.75rem; 
+      width: 100%; 
+      max-width: 850px; 
+      margin: 0 auto; 
+    }
+    .custom-action-btn { 
+      display: inline-flex; 
+      align-items: center; 
+      justify-content: center; 
+      gap: 8px; 
+      padding: 0.52rem 1.1rem; 
+      border-radius: 12px; 
+      text-decoration: none; 
+      font-weight: 800; 
+      font-size: 0.82rem; 
+      font-family: inherit; 
+      flex: 1 1 0; 
+      white-space: nowrap; 
+      cursor: pointer; 
+      transition: all 0.28s cubic-bezier(0.4, 0, 0.2, 1); 
+      outline: none;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.25);
+    }
+    
+    .fav-btn-action {
+      background: linear-gradient(135deg, rgba(234, 179, 8, 0.12), rgba(15, 23, 42, 0.75));
+      color: #fef08a;
+      border: 1.5px solid rgba(234, 179, 8, 0.35);
+    }
+    .fav-btn-action:hover {
+      transform: translateY(-2px);
+      border-color: #facc15;
+      box-shadow: 0 6px 18px rgba(250, 204, 21, 0.25);
+      color: #ffffff;
+    }
+    .fav-btn-action.active-fav-mode {
+      background: linear-gradient(135deg, #eab308, #ca8a04) !important;
+      color: #0f172a !important;
+      font-weight: 900 !important;
+      border-color: #facc15 !important;
+      box-shadow: 0 0 20px rgba(250, 204, 21, 0.55) !important;
+    }
+
+    .schedule-btn-action {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(15, 23, 42, 0.75));
+      color: #6ee7b7;
+      border: 1.5px solid rgba(16, 185, 129, 0.35);
+    }
+    .schedule-btn-action:hover {
+      transform: translateY(-2px);
+      border-color: #10b981;
+      box-shadow: 0 6px 18px rgba(16, 185, 129, 0.25);
+      color: #ffffff;
+    }
+
+    body.light-mode .fav-btn-action {
+      background: linear-gradient(135deg, #fffbeb, #fef3c7) !important;
+      color: #854d0e !important;
+      border: 1.5px solid #fde047 !important;
+      box-shadow: 0 3px 10px rgba(202, 138, 4, 0.12) !important;
+    }
+    body.light-mode .fav-btn-action.active-fav-mode {
+      background: linear-gradient(135deg, #eab308, #ca8a04) !important;
+      color: #ffffff !important;
+      border-color: #a16207 !important;
+      box-shadow: 0 4px 16px rgba(202, 138, 4, 0.35) !important;
+    }
+    body.light-mode .schedule-btn-action {
+      background: linear-gradient(135deg, #ecfdf5, #d1fae5) !important;
+      color: #065f46 !important;
+      border: 1.5px solid #a7f3d0 !important;
+      box-shadow: 0 3px 10px rgba(16, 185, 129, 0.12) !important;
+    }
+
+    html[data-template="sport_dark"] .fav-btn-action {
+      background: linear-gradient(135deg, rgba(234, 179, 8, 0.15), rgba(3, 20, 11, 0.9)) !important;
+      border-color: rgba(234, 179, 8, 0.4) !important;
+      color: #fef08a !important;
+    }
+    html[data-template="sport_dark"] .schedule-btn-action {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.18), rgba(3, 20, 11, 0.9)) !important;
+      border-color: rgba(16, 185, 129, 0.4) !important;
+      color: #34d399 !important;
+    }
+
+    .player-container { max-width: 850px; margin: 1.2rem auto 1rem auto; padding: 0 1rem; position: relative; width: 100%; z-index: 2; }
+    .tv-frame { 
+      background: #000000; padding: 12px 12px 26px 12px; border-radius: 22px; 
+      box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.9), 0 0 25px var(--accent-glow); 
+      border: 2.5px solid rgba(255, 255, 255, 0.15); position: relative; cursor: pointer; 
+    }
+    body.light-mode .tv-frame {
+      box-shadow: 0 15px 35px rgba(0, 0, 0, 0.15), 0 0 15px rgba(16, 185, 129, 0.2) !important;
+      border: 2.5px solid #cbd5e1 !important;
+    }
+    video { width: 100%; aspect-ratio: 16/9; max-height: 480px; border-radius: 12px; background: #000; display: block; position: relative; z-index: 10; }
+
+    /* شارة إعلان الفيديو مع ضمان ظهورها فوق المشغل دوماً */
+    .video-ad-badge {
+      display: none;
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      background: linear-gradient(135deg, #ef4444, #b91c1c);
+      color: #ffffff;
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 900;
+      z-index: 100;
+      letter-spacing: 0.5px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.7), 0 0 12px rgba(239, 68, 68, 0.5);
+      border: 1px solid rgba(255,255,255,0.3);
+      animation: pulseAd 1.5s infinite alternate;
+    }
+    @keyframes pulseAd {
+      from { transform: scale(1); }
+      to { transform: scale(1.04); }
+    }
+
+    .player-poster-overlay {
+      position: absolute; top: 12px; left: 12px; right: 12px; bottom: 26px;
+      background: #000 url('https://rashednet1.wordpress.com/wp-content/uploads/2026/10/7b269f42-9260-48fa-a407-c8235addc0bb-1000x566.92913385827-jbfp2r1liubdfpvd473tm1iqdg9qtgtpiq6udgdz.jpg') center/cover no-repeat;
+      border-radius: 12px; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      transition: opacity 0.4s ease; text-align: center; padding: 20px;
+    }
+    .player-poster-overlay::before {
+      content: ''; position: absolute; inset: 0; background: rgba(9, 13, 22, 0.75); border-radius: 12px;
+    }
+    .poster-content { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    .poster-play-btn {
+      width: 65px; height: 65px; border-radius: 50%; background: var(--accent-color); color: #fff;
+      display: flex; align-items: center; justify-content: center; font-size: 26px; box-shadow: 0 0 25px var(--accent-glow);
+      animation: posterPulse 2s infinite; cursor: pointer;
+    }
+    @keyframes posterPulse {
+      0% { transform: scale(1); box-shadow: 0 0 0 0 var(--accent-glow); }
+      70% { transform: scale(1.08); box-shadow: 0 0 0 15px rgba(16, 185, 129, 0); }
+      100% { transform: scale(1); box-shadow: 0 0 0 0 var(--accent-glow); }
+    }
+    .poster-title { font-size: 1.1rem; font-weight: 900; color: #fff; margin: 0; text-shadow: 0 2px 10px rgba(0,0,0,0.8); }
+    .poster-subtitle { font-size: 0.8rem; color: #cbd5e1; margin: 0; font-weight: 700; }
+
+    .quality-overlay {
+      position: absolute; top: 18px; left: 18px; z-index: 60;
+      background: rgba(13, 19, 36, 0.92);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      padding: 6px 12px; border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      display: none; align-items: center; gap: 8px;
+      opacity: 0; transition: opacity 0.3s ease;
+      font-size: 12px; font-weight: 800; color: #ffffff;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+    }
+    .quality-overlay.visible { display: flex; opacity: 1; }
+    .quality-select { background: transparent; border: none; color: var(--accent-color); font-family: inherit; font-weight: 900; font-size: 12px; outline: none; cursor: pointer; }
+    .quality-select option { background: #090d16; color: #fff; }
+
+    .current-channel-badge {
+      margin-top: 10px; background: var(--notice-bg); border: 1px solid rgba(255, 255, 255, 0.12);
+      border-bottom: 3.5px solid var(--accent-color); border-radius: 12px; padding: 10px 16px;
+      text-align: center; font-size: 0.88rem; font-weight: 800; color: #ffffff; box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+    }
+    .current-channel-badge span { color: var(--accent-color); font-weight: 900; }
+    body.light-mode .current-channel-badge { background: #ffffff !important; border: 1px solid #cbd5e1 !important; border-bottom: 3.5px solid var(--accent-color) !important; color: #0f172a !important; box-shadow: 0 4px 15px rgba(0,0,0,0.05) !important; }
+
+    .admin-notice-card { 
+      margin-top: 1.2rem; background: var(--notice-bg); 
+      border: 1px solid rgba(255, 255, 255, 0.15); border-right: 5px solid var(--accent-color); border-radius: 16px; 
+      padding: 0 1.2rem; display: flex; align-items: center; justify-content: space-between; gap: 14px; 
+      min-height: 68px; box-sizing: border-box; overflow: hidden; box-shadow: 0 8px 25px rgba(0,0,0,0.4);
+    }
+    body.light-mode .admin-notice-card { background: #ffffff !important; border: 1px solid #cbd5e1 !important; border-right: 5px solid var(--accent-color) !important; box-shadow: 0 4px 15px rgba(0,0,0,0.05) !important; }
+    
+    .admin-message-content { font-size: 0.84rem; font-weight: 700; color: #f1f5f9; line-height: 1.5; margin: 0; flex: 1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; transition: opacity 0.3s ease; }
+    body.light-mode .admin-message-content { color: #0f172a !important; font-weight: 800 !important; }
+    .admin-message-content.fade-switch { opacity: 0; }
+    
+    .notice-countdown { 
+      display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 32px; padding: 0 6px; 
+      border-radius: 50px; font-size: 0.78rem; font-weight: 900; background: rgba(255, 255, 255, 0.1); color: #ffffff; 
+      border: 1.5px solid var(--accent-color); flex-shrink: 0; box-shadow: 0 0 10px var(--accent-glow);
+    }
+    body.light-mode .notice-countdown { background: #f1f5f9 !important; color: #0f172a !important; box-shadow: none !important; }
+
+    .pro-slider-container {
+      max-width: 850px;
+      margin: 0.8rem auto 0 auto;
+      padding: 0 1rem;
+      width: 100%;
+      position: relative;
+      z-index: 2;
+    }
+    .pro-slider-track-wrap {
+      width: 100%;
+      overflow: hidden;
+      border-radius: 16px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.3);
+      border: 1.5px solid rgba(255, 255, 255, 0.1);
+      position: relative;
+      aspect-ratio: 21/9;
+      max-height: 180px;
+      background: #000000;
+    }
+    .pro-slider-slide {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      transition: opacity 0.6s ease-in-out;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .pro-slider-slide.active-slide {
+      opacity: 1;
+      z-index: 2;
+    }
+    .pro-slider-slide a {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .pro-slider-slide img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .categories-wrapper { position: relative; max-width: 1200px; margin: 0.8rem auto; padding: 0 1rem; width: 100%; z-index: 2; }
+    
+    .compact-categories-nav.style-default { display: flex; align-items: center; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 0.4rem 0; }
+    .compact-categories-nav.style-default::-webkit-scrollbar { display: none; }
+
+    .compact-categories-nav.style-grid { display: grid !important; grid-template-columns: repeat(2, 1fr) !important; gap: 8px !important; }
+
+    .categories-dropdown-container { display: none; width: 100%; }
+    .categories-dropdown-container.active-dropdown { display: block; }
+    .categories-dropdown-select {
+      width: 100%;
+      padding: 11px 16px;
+      border-radius: 14px;
+      background: var(--card-dark);
+      border: 1.5px solid var(--accent-color);
+      color: var(--text-dark);
+      font-family: 'Tajawal', sans-serif;
+      font-size: 0.88rem;
+      font-weight: 800;
+      outline: none;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+      cursor: pointer;
+    }
+    body.light-mode .categories-dropdown-select {
+      background: #ffffff !important;
+      color: #0f172a !important;
+      border: 1.5px solid var(--accent-color) !important;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.06) !important;
+    }
+    .categories-dropdown-select option { background: #090d16; color: #fff; }
+    body.light-mode .categories-dropdown-select option { background: #ffffff; color: #0f172a; }
+
+    .cat-pill { background: rgba(255, 255, 255, 0.05); color: #94a3b8; border: 1px solid rgba(255, 255, 255, 0.08); padding: 0.38rem 0.95rem; border-radius: 20px; cursor: pointer; white-space: nowrap; font-family: 'Tajawal', sans-serif; font-weight: 800; font-size: 0.8rem; transition: all 0.25s ease; text-align: center; width: 100%; }
+    body.light-mode .cat-pill { background: #ffffff !important; color: #475569 !important; border: 1px solid #cbd5e1 !important; box-shadow: 0 2px 6px rgba(0,0,0,0.03); }
+    .cat-pill.active { background: var(--accent-color); color: #ffffff; border-color: var(--accent-color); box-shadow: 0 0 12px var(--accent-glow); }
+    body.light-mode .cat-pill.active { background: var(--accent-color) !important; color: #ffffff !important; border-color: var(--accent-color) !important; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25) !important; }
+    
+    .cat-pill.sport-pill {
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.18), rgba(220, 38, 38, 0.22));
+      color: #fcd34d; border: 1.5px solid #f59e0b; font-weight: 800;
+    }
+    body.light-mode .cat-pill.sport-pill {
+      background: linear-gradient(135deg, #fef3c7, #fee2e2) !important;
+      color: #b45309 !important; border: 1.5px solid #f59e0b !important;
+    }
+    .cat-pill.sport-pill.active {
+      background: linear-gradient(135deg, #f59e0b, #dc2626) !important;
+      color: #ffffff !important; border-color: #f59e0b !important;
+    }
+
+    .player-card-wrapper { max-width: 1200px; margin: 0 auto; padding: 0 1rem; width: 100%; z-index: 2; position: relative; }
+    .download-player-card { margin-top: 0.5rem; margin-bottom: 0.5rem; display: none; align-items: center; justify-content: space-between; gap: 12px; padding: 0.85rem 1.2rem; background: var(--notice-bg); border: 1.5px dashed var(--accent-color); border-radius: 16px; text-decoration: none; box-shadow: 0 6px 20px rgba(0,0,0,0.4); }
+    body.light-mode .download-player-card { background: #ffffff !important; border: 1.5px dashed var(--accent-color) !important; box-shadow: 0 4px 15px rgba(0,0,0,0.05) !important; }
+    
+    .player-card-info { display: flex; align-items: center; gap: 12px; }
+    .player-card-title { font-size: 0.88rem; font-weight: 900; color: #ffffff; }
+    body.light-mode .player-card-title { color: #0f172a !important; }
+    .player-card-desc { font-size: 0.72rem; color: #94a3b8; margin-top: 2px; }
+    body.light-mode .player-card-desc { color: #475569 !important; }
+    
+    .player-card-btn { background: var(--accent-color); color: #ffffff; font-size: 0.75rem; font-weight: 900; padding: 0.45rem 0.9rem; border-radius: 20px; white-space: nowrap; box-shadow: 0 0 10px var(--accent-glow); }
+
+    .custom-footer { 
+      text-align: center; padding: 30px 15px; margin-top: 40px; 
+      background: linear-gradient(180deg, transparent, rgba(13, 19, 36, 0.95));
+      border-top: 1px solid rgba(255, 255, 255, 0.08); position: relative; z-index: 2;
+    }
+    body.light-mode .custom-footer {
+      background: linear-gradient(180deg, transparent, #e2e8f0) !important;
+      border-top: 1px solid #cbd5e1 !important;
+    }
+    
+    .rights-text { font-size: 12px; font-weight: 700; color: #94a3b8; margin: 0; letter-spacing: 0.3px; }
+    body.light-mode .rights-text { color: #334151 !important; font-weight: 800 !important; }
+
+    .floating-bottom-dock { position: fixed; bottom: 0; left: 0; right: 0; width: 100%; z-index: 999; box-shadow: 0 -5px 25px rgba(0, 0, 0, 0.6); border-top: 1px solid rgba(255, 255, 255, 0.1); display: flex; flex-direction: column; }
+    body.light-mode .floating-bottom-dock { box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.08) !important; border-top: 1px solid #cbd5e1 !important; }
+
+    .network-badge-strip { background: linear-gradient(90deg, #0f172a, #1e293b, #0f172a); color: #94a3b8; text-align: center; padding: 5px 12px; font-size: 11.5px; font-weight: 700; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+    body.light-mode .network-badge-strip { background: #cbd5e1 !important; color: #0f172a !important; font-weight: 800 !important; border-bottom: 1px solid #94a3b8 !important; }
+
+    .floating-contact-bar { width: 100%; display: flex; align-items: center; justify-content: space-around; gap: 8px; background: rgba(13, 19, 36, 0.95); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); padding: 8px 14px 10px 14px; }
+    body.light-mode .floating-contact-bar { background: rgba(255, 255, 255, 0.98) !important; }
+
+    .contact-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 12px; border-radius: 12px; font-size: 12px; font-weight: 900; text-decoration: none; color: #ffffff; box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
+    .contact-btn.btn-wa { background: rgba(22, 163, 74, 0.92); }
+    .contact-btn.btn-tg { background: rgba(2, 132, 199, 0.92); }
+    .contact-btn.btn-ph { background: rgba(71, 85, 105, 0.92); }
+    body.light-mode .contact-btn.btn-ph { background: #475569 !important; }
+
+    .fav-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.7);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      z-index: 9999;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+    .fav-modal-backdrop.active {
+      display: flex;
+      opacity: 1;
+    }
+    .fav-modal-card {
+      background: var(--card-dark);
+      border: 1.5px solid rgba(255, 255, 255, 0.15);
+      border-radius: 20px;
+      padding: 22px 20px;
+      width: 100%;
+      max-width: 360px;
+      text-align: center;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.7), 0 0 20px var(--accent-glow);
+      transform: scale(0.92);
+      transition: transform 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+    .fav-modal-backdrop.active .fav-modal-card {
+      transform: scale(1);
+    }
+    body.light-mode .fav-modal-card {
+      background: #ffffff !important;
+      border: 1.5px solid #cbd5e1 !important;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.15), 0 0 15px rgba(16, 185, 129, 0.15) !important;
+    }
+    .fav-modal-icon {
+      font-size: 38px;
+      margin-bottom: 8px;
+      filter: drop-shadow(0 2px 8px rgba(250, 204, 21, 0.4));
+    }
+    .fav-modal-title {
+      font-size: 1.05rem;
+      font-weight: 900;
+      color: #ffffff;
+      margin: 0 0 8px 0;
+    }
+    body.light-mode .fav-modal-title {
+      color: #0f172a !important;
+    }
+    .fav-modal-desc {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #cbd5e1;
+      margin: 0 0 20px 0;
+      line-height: 1.5;
+    }
+    body.light-mode .fav-modal-desc {
+      color: #475569 !important;
+    }
+    .fav-modal-desc strong {
+      color: var(--accent-color);
+    }
+    .fav-modal-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .fav-modal-btn {
+      flex: 1;
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 0.85rem;
+      font-weight: 800;
+      font-family: inherit;
+      border: none;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .fav-modal-btn-confirm {
+      background: linear-gradient(135deg, #eab308, #ca8a04);
+      color: #0f172a;
+      box-shadow: 0 4px 12px rgba(234, 179, 8, 0.35);
+    }
+    .fav-modal-btn-confirm:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 16px rgba(234, 179, 8, 0.45);
+    }
+    .fav-modal-btn-cancel {
+      background: rgba(255, 255, 255, 0.08);
+      color: #94a3b8;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    body.light-mode .fav-modal-btn-cancel {
+      background: #f1f5f9 !important;
+      color: #64748b !important;
+      border: 1px solid #cbd5e1 !important;
+    }
+    .fav-modal-btn-cancel:hover {
+      background: rgba(255, 255, 255, 0.15);
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body>
+
+<div class="header-wrapper">
+  <header>
+    <div class="brand-container">
+              <img src="uploads/logos/logo_229_1793053624.png" class="brand-logo-img" alt="Logo">
+            <div class="logo">الأمير نت</div>
+    </div>
+    
+    <div class="header-actions">
+      <button class="header-btn" id="searchToggleBtn" onclick="toggleSearch()"><span>🔍</span><span>بحث</span></button>
+      <div class="header-btn" onclick="toggleMode()"><span id="modeIcon">🌙</span></div>
+    </div>
+  </header>
+
+  <div class="search-slide-bar" id="searchSlideBar">
+    <div class="search-inner">
+      <span class="search-icon-inside">🔍</span>
+      <input type="text" id="searchBar" class="search-box-compact" placeholder="ابحث باسم القناة..." onkeyup="searchChannels()">
+    </div>
+  </div>
+
+  <div class="sub-header-bar">
+    <button type="button" class="custom-action-btn fav-btn-action" id="favToggleBtn" onclick="toggleFavoritesMode()">
+      <span>⭐️</span><span id="favBtnLabel">قنواتي المفضلة</span>
+    </button>
+    <a href="https://ebengaza1.kesug.com" class="custom-action-btn schedule-btn-action" target="_blank">
+      <span>🗓</span><span>جدول المباريات</span>
+    </a>
+  </div>
+</div>
+
+<section class="player-container">
+  <div class="tv-frame" id="tvFrame" onclick="handlePlayerClick(event)">
+    
+    <!-- شارة إعلان الفيديو عند تشغيل إعلان PRO -->
+    <div class="video-ad-badge" id="videoAdBadge">📢 إعلان ترويجي</div>
+
+    <div class="player-poster-overlay" id="playerPoster">
+      <div class="poster-content">
+        <div class="poster-play-btn">▶</div>
+        <p class="poster-title">اختر قناة من القنوات بالأسفل لبدء البث</p>
+        <p class="poster-subtitle">الأمير نت</p>
+      </div>
+    </div>
+
+    <div class="quality-overlay" id="qualityOverlay">
+      <span>⚙️ الجودة:</span>
+      <select class="quality-select" id="qualitySelect" onchange="changeQuality(this.value)">
+        <option value="-1">تلقائي (Auto)</option>
+      </select>
+    </div>
+    <video id="video" controls playsinline></video>
+  </div>
+  
+  <div class="current-channel-badge" id="currentChannelBadge">
+    قناة <span id="currentChannelNameText">بانتظار اختيار قناة...</span> تعمل الان
+  </div>
+
+  <div class="admin-notice-card">
+    <p class="admin-message-content" id="adminNoticeText">أهلاً بكم في خدمة البث المباشر الخاصة بشبكتنا</p>
+    <div class="notice-countdown" id="noticeTimer">7s</div>
+  </div>
+
+  <div class="leagues-showcase-container" id="leaguesShowcase">
+          <img src="/mikrotik/uploads/fotbool/1.png?v=1793055268" class="league-logo-item" data-index="0" alt="League Logo" onerror="this.style.display='none'">
+          <img src="/mikrotik/uploads/fotbool/2.png?v=1793055268" class="league-logo-item" data-index="1" alt="League Logo" onerror="this.style.display='none'">
+          <img src="/mikrotik/uploads/fotbool/3.png?v=1793055268" class="league-logo-item" data-index="2" alt="League Logo" onerror="this.style.display='none'">
+          <img src="/mikrotik/uploads/fotbool/4.png?v=1793055268" class="league-logo-item" data-index="3" alt="League Logo" onerror="this.style.display='none'">
+          <img src="/mikrotik/uploads/fotbool/5.png?v=1793055268" class="league-logo-item" data-index="4" alt="League Logo" onerror="this.style.display='none'">
+      </div>
+</section>
+
+<!-- سلايدر الصور الترويجي (ميزة حصرية لـ PRO) -->
+
+<!-- شريط تصنيفات القنوات -->
+<div class="categories-wrapper">
+  
+  <div class="compact-categories-nav style-default" id="categoriesNavContainer" style="">
+                  <button class="cat-pill  active" onclick="filterChannels('all', this)">
+          📱 الكل        </button>
+                        <button class="cat-pill sport-pill " onclick="filterChannels('sport', this)">
+          ⚽️ رياضة        </button>
+                        <button class="cat-pill  " onclick="filterChannels('news', this)">
+          🌍 إخبارية        </button>
+                        <button class="cat-pill  " onclick="filterChannels('kids', this)">
+          👼 أطفال        </button>
+                        <button class="cat-pill  " onclick="filterChannels('monoat', this)">
+          🎬 منوعات        </button>
+                        <button class="cat-pill  " onclick="filterChannels('islam', this)">
+          🌙 إسلامية        </button>
+            </div>
+
+  <div class="categories-dropdown-container ">
+    <select class="categories-dropdown-select" id="categoriesDropdownSelect" onchange="filterChannelsDropdown(this.value)">
+      <option value="" disabled>اختر التصنيف المراد عرضه</option>
+                        <option value="all" selected>
+            📱 الكل          </option>
+                                <option value="sport" >
+            ⚽️ رياضة          </option>
+                                <option value="news" >
+            🌍 إخبارية          </option>
+                                <option value="kids" >
+            👼 أطفال          </option>
+                                <option value="monoat" >
+            🎬 منوعات          </option>
+                                <option value="islam" >
+            🌙 إسلامية          </option>
+                  </select>
+  </div>
+
+</div>
+
+<div class="player-card-wrapper">
+  <a href="https://play.google.com/store/apps/details?id=com.arix.player" target="_blank" class="download-player-card" id="arixPlayerCard">
+    <div class="player-card-info">
+      <div style="font-size: 1.4rem;">📲</div>
+      <div>
+        <div class="player-card-title">تحميل المشغل المعتمد (ARIX Player)</div>
+        <div class="player-card-desc">لتشغيل روابط وسيرفرات البث الرياضي بثبات وبدون تقطيع</div>
+      </div>
+    </div>
+    <div class="player-card-btn">تحميل ⬇️</div>
+  </a>
+</div>
+
+<section class="channels" id="channels">
+  
+                <div class="channel" data-id="gen_1" data-category="news" data-name="الجزيرة الاخبارية" data-src="https://live-hls-apps-aja-v3-fa.getaj.net/AJA/index.m3u8?v=1793011014" data-all-order="1" data-cat-order="1" style="order: 1;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_1', 'الجزيرة الاخبارية', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2024/11/picsart_24-11-23_02-59-21-7254502805147498804649.png" alt="الجزيرة الاخبارية" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">الجزيرة الاخبارية</div>
+              </div>
+                    <div class="channel" data-id="gen_4" data-category="news" data-name="الجزيرة 2" data-src="https://live-hls-web-aja2-gcp.thehlive.com/AJA2/index.m3u8?v=1793055268" data-all-order="2" data-cat-order="2" style="order: 2;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_4', 'الجزيرة 2', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/09/images2855294642432020508007023.jpg" alt="الجزيرة 2" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">الجزيرة 2</div>
+              </div>
+                    <div class="channel" data-id="gen_3" data-category="news" data-name="الجزيرة مباشر" data-src="https://live-hls-web-ajm.getaj.net/AJM/index.m3u8?v=1793055268" data-all-order="3" data-cat-order="3" style="order: 3;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_3', 'الجزيرة مباشر', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2025/05/d8aad986d8b2d98ad984288293657266075852379588.jpg" alt="الجزيرة مباشر" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">الجزيرة مباشر</div>
+              </div>
+                    <div class="channel" data-id="gen_7" data-category="news" data-name="العربية الحدث" data-src="https://live.alarabiya.net/alarabiapublish/alhadath.smil/playlist.m3u8?v=1793055268" data-all-order="4" data-cat-order="4" style="order: 4;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_7', 'العربية الحدث', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2023/01/picsart_23-01-27_17-25-15-601.jpg" alt="العربية الحدث" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">العربية الحدث</div>
+              </div>
+                    <div class="channel" data-id="gen_5" data-category="news" data-name="العربية الاخبارية" data-src="https://live.alarabiya.net/alarabiapublish/alarabiya.smil/playlist.m3u8?v=1793055268" data-all-order="5" data-cat-order="5" style="order: 5;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_5', 'العربية الاخبارية', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2023/01/picsart_23-01-27_16-00-52-761.jpg" alt="العربية الاخبارية" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">العربية الاخبارية</div>
+              </div>
+                    <div class="channel" data-id="gen_6" data-category="news" data-name="العربية انكليزي" data-src="https://live.alarabiya.net/alarabiapublish/english/playlist_dvr.m3u8?v=1793055268" data-all-order="6" data-cat-order="6" style="order: 6;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_6', 'العربية انكليزي', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/09/images2856298835688666255409253.jpg" alt="العربية انكليزي" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">العربية انكليزي</div>
+              </div>
+                    <div class="channel" data-id="gen_8" data-category="news" data-name="سكاي نيوز عربية" data-src="https://stream.skynewsarabia.com/ott/ott.m3u8?v=1793055268" data-all-order="7" data-cat-order="7" style="order: 7;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_8', 'سكاي نيوز عربية', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2023/01/picsart_23-01-27_17-27-31-365.jpg" alt="سكاي نيوز عربية" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">سكاي نيوز عربية</div>
+              </div>
+                    <div class="channel" data-id="gen_9" data-category="news" data-name="الشرق للاخبار" data-src="https://svs.itworkscdn.net/bloomberarlive/bloomberg.smil/playlist_dvr.m3u8?v=1793055268" data-all-order="8" data-cat-order="8" style="order: 8;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_9', 'الشرق للاخبار', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2023/01/picsart_23-01-27_17-31-35-110.jpg" alt="الشرق للاخبار" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">الشرق للاخبار</div>
+              </div>
+                    <div class="channel" data-id="gen_10" data-category="news" data-name="فرنسا 24" data-src="https://live.france24.com/hls/live/2037222/F24_AR_HI_HLS/master_5000.m3u8?v=1793055268" data-all-order="9" data-cat-order="9" style="order: 9;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_10', 'فرنسا 24', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2023/01/picsart_23-01-27_17-45-10-629.jpg" alt="فرنسا 24" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">فرنسا 24</div>
+              </div>
+                    <div class="channel" data-id="gen_11" data-category="news" data-name="بي بي سي عربية" data-src="https://vs-hls-pushb-ww.live.cf.md.bbci.co.uk/x=4/i=urn:bbc:pips:service:bbc_arabic_tv/pc_hd_abr_v2.m3u8?v=1793055268" data-all-order="10" data-cat-order="10" style="order: 10;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_11', 'بي بي سي عربية', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2023/01/picsart_23-01-27_17-43-34-409.jpg" alt="بي بي سي عربية" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">بي بي سي عربية</div>
+              </div>
+                    <div class="channel" data-id="gen_12" data-category="news" data-name="CNBC عربية" data-src="https://cnbc-live.akamaized.net/cnbc/master.m3u8?v=1793055268" data-all-order="11" data-cat-order="11" style="order: 11;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_12', 'CNBC عربية', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/09/images2819297399486263970066561.jpg" alt="CNBC عربية" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">CNBC عربية</div>
+              </div>
+                    <div class="channel" data-id="gen_13" data-category="news" data-name="الاخبارية السورية" data-src="https://185.9.2.18/chid_423/index.m3u8?v=1793055268" data-all-order="12" data-cat-order="12" style="order: 12;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_13', 'الاخبارية السورية', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/09/images2857293132531285644620021.jpg" alt="الاخبارية السورية" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">الاخبارية السورية</div>
+              </div>
+                    <div class="channel" data-id="gen_14" data-category="news" data-name="الميادين" data-src="https://mdnlv.cdn.octivid.com/almdn/smil:mpegts.stream.smil/playlist.m3u8?v=1793055268" data-all-order="13" data-cat-order="13" style="order: 13;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_14', 'الميادين', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2023/01/picsart_23-01-27_17-34-32-115.jpg" alt="الميادين" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">الميادين</div>
+              </div>
+                    <div class="channel" data-id="gen_15" data-category="news" data-name="روسيا اليوم" data-src="https://rt-arb.rttv.com/dvr/rtarab/playlist.m3u8?v=1793055268" data-all-order="14" data-cat-order="14" style="order: 14;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_15', 'روسيا اليوم', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/09/images2814297285579058282028762.jpg" alt="روسيا اليوم" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">روسيا اليوم</div>
+              </div>
+                    <div class="channel" data-id="gen_17" data-category="news" data-name="iNEWS" data-src="https://live.i-news.tv/hls/stream.m3u8?v=1793055268" data-all-order="15" data-cat-order="15" style="order: 15;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_17', 'iNEWS', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/09/images2853291365820027627903496.jpg" alt="iNEWS" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">iNEWS</div>
+              </div>
+                    <div class="channel" data-id="gen_18" data-category="news" data-name="DW" data-src="https://dwamdstream103.akamaized.net/hls/live/2015526/dwstream103/master.m3u8?v=1793055268" data-all-order="16" data-cat-order="16" style="order: 16;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_18', 'DW', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/09/images2816291687806599158326959.jpg" alt="DW" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">DW</div>
+              </div>
+                    <div class="channel" data-id="gen_19" data-category="news" data-name="DHA" data-src="https://603c568fccdf5.streamlock.net/live/dhaweb1_C5efC/playlist.m3u8?v=1793055268" data-all-order="17" data-cat-order="17" style="order: 17;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_19', 'DHA', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/09/images281729166899118578074884.jpg" alt="DHA" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">DHA</div>
+              </div>
+                    <div class="channel" data-id="gen_20" data-category="monoat" data-name="تلفزيون سوريا" data-src="https://svs.itworkscdn.net/syriatvlive/syriatv.smil/playlist_dvr.m3u8?v=1793055268" data-all-order="18" data-cat-order="18" style="order: 18;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_20', 'تلفزيون سوريا', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2025/04/defimage3969569012490519141.png" alt="تلفزيون سوريا" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">تلفزيون سوريا</div>
+              </div>
+                    <div class="channel" data-id="gen_21" data-category="monoat" data-name="سوريا الثانية" data-src="https://live.kwikmotion.com/syriatv02live/syriatv02.smil/playlist.m3u8?v=1793055268" data-all-order="19" data-cat-order="19" style="order: 19;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_21', 'سوريا الثانية', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2025/04/images2395502146540845444.jpeg" alt="سوريا الثانية" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">سوريا الثانية</div>
+              </div>
+                    <div class="channel" data-id="gen_22" data-category="monoat" data-name="السورية" data-src="https://shd-gcp-live.edgenextcdn.net/live/bitmovin-al-souriya-tv/e3150760fa5fd62776225433b8c3d406/index.m3u8?v=1793055268" data-all-order="20" data-cat-order="20" style="order: 20;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_22', 'السورية', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/09/images2858292012326577540238167.jpg" alt="السورية" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">السورية</div>
+              </div>
+                    <div class="channel" data-id="gen_23" data-category="monoat" data-name="LTV SYRIA" data-src="https://cdn.streamlane.tv/hls/ltv/master.m3u8?v=1793055268" data-all-order="21" data-cat-order="21" style="order: 21;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_23', 'LTV SYRIA', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2025/04/d8aad986d8b2d98ad984281293318575537335798155.jpg" alt="LTV SYRIA" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">LTV SYRIA</div>
+              </div>
+                    <div class="channel" data-id="gen_25" data-category="monoat" data-name="حلب اليوم" data-src="https://halabtoday-live.lg.mncdn.halabtoday/livestream/playlist.m3u8?v=1793055268" data-all-order="22" data-cat-order="22" style="order: 22;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_25', 'حلب اليوم', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/09/images2866291076708354363442836.jpg" alt="حلب اليوم" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">حلب اليوم</div>
+              </div>
+                    <div class="channel" data-id="gen_26" data-category="monoat" data-name="الشرق الوثائقية" data-src="https://svs.itworkscdn.net/asharqdocumentarylive/asharqdocumentary.smil/playlist_dvr.m3u8?v=1793055268" data-all-order="23" data-cat-order="23" style="order: 23;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_26', 'الشرق الوثائقية', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/09/images2859298908898068778645504.jpg" alt="الشرق الوثائقية" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">الشرق الوثائقية</div>
+              </div>
+                    <div class="channel" data-id="gen_27" data-category="monoat" data-name="الشرق ديسكفري" data-src="https://svs.itworkscdn.net/asharqdiscoverylive/asharqd.smil/playlist_dvr.m3u8?v=1793055268" data-all-order="24" data-cat-order="24" style="order: 24;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_27', 'الشرق ديسكفري', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/09/images2861293646638153952775830.jpg" alt="الشرق ديسكفري" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">الشرق ديسكفري</div>
+              </div>
+                    <div class="channel" data-id="gen_28" data-category="monoat" data-name="باب الحارة" data-src="https://shd-amg-fast.edgenextcdn.net/tx010/playlist.m3u8?v=1793055268" data-all-order="25" data-cat-order="25" style="order: 25;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_28', 'باب الحارة', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/09/images2862295367344598455271998.jpg" alt="باب الحارة" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">باب الحارة</div>
+              </div>
+                    <div class="channel" data-id="gen_29" data-category="monoat" data-name="مرايا" data-src="https://shd-amg-fast.edgenextcdn.net/tx008/playlist.m3u8?v=1793055268" data-all-order="26" data-cat-order="26" style="order: 26;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_29', 'مرايا', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/09/picsart_26-09-03_12-26-21-314503980207678808934.jpg" alt="مرايا" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">مرايا</div>
+              </div>
+                    <div class="channel" data-id="gen_30" data-category="monoat" data-name="MOVIES T" data-src="https://shd-amg-fast.edgenextcdn.net/tx012/playlist.m3u8?v=1793055268" data-all-order="27" data-cat-order="27" style="order: 27;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_30', 'MOVIES T', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/09/picsart_26-09-03_12-32-08-2853886749164555009996.jpg" alt="MOVIES T" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">MOVIES T</div>
+              </div>
+                    <div class="channel" data-id="gen_31" data-category="monoat" data-name="MOVIES ACTION" data-src="https://shd-amg-fast.edgenextcdn.net/tx011/playlist.m3u8?v=1793055268" data-all-order="28" data-cat-order="28" style="order: 28;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_31', 'MOVIES ACTION', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/09/picsart_26-09-03_12-38-36-654857212792572645302.jpg" alt="MOVIES ACTION" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">MOVIES ACTION</div>
+              </div>
+                    <div class="channel" data-id="gen_32" data-category="monoat" data-name="فيروز" data-src="https://shd-amg-fast.edgenextcdn.net/tx029/playlist.m3u8?v=1793055268" data-all-order="29" data-cat-order="29" style="order: 29;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_32', 'فيروز', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/09/images2863294366907092562534791.jpg" alt="فيروز" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">فيروز</div>
+              </div>
+                    <div class="channel" data-id="gen_33" data-category="news" data-name="العربية الاقتصادية" data-src="https://live.alarabiya.net/alarabiapublish/aswaaq.smil/playlist.m3u8?v=1793055268" data-all-order="30" data-cat-order="30" style="order: 30;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_33', 'العربية الاقتصادية', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2025/04/d8aad986d8b2d98ad984282298921269910408956068.jpg" alt="العربية الاقتصادية" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">العربية الاقتصادية</div>
+              </div>
+                    <div class="channel" data-id="gen_34" data-category="monoat" data-name="العربية برامج" data-src="https://live.alarabiya.net/alarabiapublish/aaprograms.smil/playlist.m3u8?v=1793055268" data-all-order="31" data-cat-order="31" style="order: 31;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_34', 'العربية برامج', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2025/04/d8aad986d8b2d98ad98457053676586798219.jpg" alt="العربية برامج" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">العربية برامج</div>
+              </div>
+                    <div class="channel" data-id="gen_36" data-category="news" data-name="اليوم" data-src="https://iko-live.akamaized.net/AlyuamTV/master.m3u8?v=1793055268" data-all-order="32" data-cat-order="32" style="order: 32;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_36', 'اليوم', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2025/05/d8aad986d8b2d98ad984289295645141147891945658.jpg" alt="اليوم" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">اليوم</div>
+              </div>
+                    <div class="channel" data-id="gen_37" data-category="monoat" data-name="هنا لندن" data-src="https://halalondon-live.ercdn.net/halalondon/halalondon.m3u8?v=1793055268" data-all-order="33" data-cat-order="33" style="order: 33;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_37', 'هنا لندن', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/09/images286729476379638204264755.jpg" alt="هنا لندن" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">هنا لندن</div>
+              </div>
+                    <div class="channel" data-id="gen_39" data-category="kids" data-name="سبيستون" data-src="https://live-uae-next.spacetoongo.com/ST_MENA_NEXT/hls/r9p2hjipmw2kl.m3u8?v=1793055268" data-all-order="34" data-cat-order="34" style="order: 34;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_39', 'سبيستون', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2023/03/picsart_23-03-03_13-07-34-468.jpg" alt="سبيستون" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">سبيستون</div>
+              </div>
+                    <div class="channel" data-id="gen_38" data-category="kids" data-name="MBC 3" data-src="https://shd-gcp-live.edgenextcdn.net/live/bitmovin-mbc-3-usa/5d58265a862a476dc7f97694addb5ded/index.m3u8?v=1793055268" data-all-order="35" data-cat-order="35" style="order: 35;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_38', 'MBC 3', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2023/03/picsart_23-03-03_13-01-45-799.jpg" alt="MBC 3" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">MBC 3</div>
+              </div>
+                    <div class="channel" data-id="gen_40" data-category="kids" data-name="هيرو ترو" data-src="https://lbgo.bozztv.com/ssh101/ssh101/hemotro/playlist.m3u8?v=1793055268" data-all-order="36" data-cat-order="36" style="order: 36;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_40', 'هيرو ترو', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/09/images2869293771258821029509177.jpg" alt="هيرو ترو" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">هيرو ترو</div>
+              </div>
+                    <div class="channel" data-id="gen_41" data-category="kids" data-name="اطفال ومواهب" data-src="https://5aafcc5de91f1.streamlock.net/atfal1.com/atfal2/playlist.m3u8?v=1793055268" data-all-order="37" data-cat-order="37" style="order: 37;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_41', 'اطفال ومواهب', event)">★</div>
+        <img src="https://i.imgur.com/Y2BqP9m.png" alt="اطفال ومواهب" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">اطفال ومواهب</div>
+              </div>
+                    <div class="channel" data-id="gen_42" data-category="kids" data-name="gulii girl" data-src="https://stream8.cinerama.uz/1445/tracks-v1a1/mono.m3u8?v=1793055268" data-all-order="38" data-cat-order="38" style="order: 38;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_42', 'gulii girl', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/09/images2874297279090924882401179.jpg" alt="gulii girl" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">gulii girl</div>
+              </div>
+                    <div class="channel" data-id="gen_43" data-category="kids" data-name="كوجي" data-src="https://5d658d7e9f562.streamlock.net/koogi.tv/koogi.smil/playlist.m3u8?v=1793055268" data-all-order="39" data-cat-order="39" style="order: 39;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_43', 'كوجي', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/09/images2875294188971807978455252.jpg" alt="كوجي" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">كوجي</div>
+              </div>
+                    <div class="channel" data-id="gen_44" data-category="kids" data-name="بيبي فرست" data-src="https://cdn.fast.jwp.services/v1/channel/1_jB6940Ei_TvhvIHDL/manifest.m3u8?v=1793055268" data-all-order="40" data-cat-order="40" style="order: 40;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_44', 'بيبي فرست', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/09/images2820297915856401934318181.jpg" alt="بيبي فرست" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">بيبي فرست</div>
+              </div>
+                    <div class="channel" data-id="gen_55" data-category="monoat" data-name="المستقبل" data-src="https://live.kwikmotion.com/futurelive/ftv.smil/playlist.m3u8?v=1793055268" data-all-order="41" data-cat-order="41" style="order: 41;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_55', 'المستقبل', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2025/04/images281294480125629386148665.jpg" alt="المستقبل" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">المستقبل</div>
+              </div>
+                    <div class="channel" data-id="gen_56" data-category="monoat" data-name="mtv" data-src="https://hms.pfs.gdn/v1/broadcast/mtv/playlist.m3u8?v=1793055268" data-all-order="42" data-cat-order="42" style="order: 42;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_56', 'mtv', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2025/04/d8aad986d8b2d98ad984284296982084874550376107.jpg" alt="mtv" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">mtv</div>
+              </div>
+                    <div class="channel" data-id="gen_57" data-category="monoat" data-name="one tv" data-src="https://hms.pfs.gdn/v1/broadcast/one/playlist.m3u8?v=1793055268" data-all-order="43" data-cat-order="43" style="order: 43;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_57', 'one tv', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2025/04/d8aad986d8b2d98ad984285296938689554179198073.jpg" alt="one tv" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">one tv</div>
+              </div>
+                    <div class="channel" data-id="gen_58" data-category="monoat" data-name="TL لبنان" data-src="https://cdn.catiacast.video/abr/ed8f807e2548db4507d2a6f4ba0c4a06/playlist.m3u8?v=1793055268" data-all-order="44" data-cat-order="44" style="order: 44;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_58', 'TL لبنان', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2025/04/d8aad986d8b2d98ad984283293585477158857075091.jpg" alt="TL لبنان" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">TL لبنان</div>
+              </div>
+                    <div class="channel" data-id="gen_60" data-category="monoat" data-name="زي افلام" data-src="https://weyyak-live.akamaized.net/weyyak_zee_aflam/index.m3u8?v=1793055268" data-all-order="46" data-cat-order="46" style="order: 46;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_60', 'زي افلام', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2023/03/d8aad986d8b2d98ad984281929.png" alt="زي افلام" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">زي افلام</div>
+              </div>
+                    <div class="channel" data-id="gen_61" data-category="monoat" data-name="MBC 1" data-src="https://shd-gcp-live.edgenextcdn.net/live/bitmovin-mbc-1/15cf99af5de54063fdabfefe66adc075/index.m3u8?v=1790883861" data-all-order="47" data-cat-order="47" style="order: 47;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_61', 'MBC 1', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2023/03/d8aad986d8b2d98ad984282029.png" alt="MBC 1" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">MBC 1</div>
+              </div>
+                    <div class="channel" data-id="gen_63" data-category="monoat" data-name="MBC MOOD" data-src="https://shd-gcp-live.edgenextcdn.net/live/bitmovin-mbc-mood/78367bf48ccdba501d0d014a10c21031/index.m3u8?v=1793055268" data-all-order="48" data-cat-order="48" style="order: 48;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_63', 'MBC MOOD', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/09/images2868297466054110666445337.jpg" alt="MBC MOOD" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">MBC MOOD</div>
+              </div>
+                    <div class="channel" data-id="gen_65" data-category="islam" data-name="السنة النبوية" data-src="https://cdn-globecast.akamaized.net/live/eds/saudi_sunnah/hls_roku/index.m3u8?v=1793055268" data-all-order="49" data-cat-order="49" style="order: 49;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_65', 'السنة النبوية', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2025/05/d8aad986d8b2d98ad984284295763149471188527240.jpg" alt="السنة النبوية" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">السنة النبوية</div>
+              </div>
+                    <div class="channel" data-id="gen_66" data-category="islam" data-name="اقراء" data-src="https://playlist.fasttvcdn.com/pl/dlkqw1ftuvuuzkcb4pxdcg/Iqraafasttv3/playlist.m3u8?v=1793055268" data-all-order="50" data-cat-order="50" style="order: 50;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_66', 'اقراء', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2025/05/d8aad986d8b2d98ad98428529284562670066395869.jpg" alt="اقراء" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">اقراء</div>
+              </div>
+                    <div class="channel" data-id="gen_67" data-category="islam" data-name="اقراء قران" data-src="https://playlist.fasttvcdn.com/pl/dlkqw1ftuvuuzkcb4pxdcg/Iqraafasttv2/playlist.m3u8?v=1793055268" data-all-order="51" data-cat-order="51" style="order: 51;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_67', 'اقراء قران', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2025/05/d8aad986d8b2d98ad98428529284562670066395869.jpg" alt="اقراء قران" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">اقراء قران</div>
+              </div>
+                    <div class="channel" data-id="gen_68" data-category="islam" data-name="مكة" data-src="https://media2.streambrothers.com:1936/8122/8122/playlist.m3u8?v=1793055268" data-all-order="52" data-cat-order="52" style="order: 52;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_68', 'مكة', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2025/05/d8aad986d8b2d98ad984286296704368287364149598.jpg" alt="مكة" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">مكة</div>
+              </div>
+                    <div class="channel" data-id="gen_70" data-category="islam" data-name="الكويت اثراء" data-src="https://kwtethta.cdn.mangomolo.com/eth/smil:eth.stream.smil/chunklist.m3u8?v=1793055268" data-all-order="53" data-cat-order="53" style="order: 53;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_70', 'الكويت اثراء', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2025/05/d8aad986d8b2d98ad984287291560428172345528644.jpg" alt="الكويت اثراء" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">الكويت اثراء</div>
+              </div>
+                    <div class="channel" data-id="gen_71" data-category="monoat" data-name="الجزيرة الوثائقية" data-src="https://live-hls-web-ajd.getaj.net/AJD/index.m3u8?v=1793055268" data-all-order="54" data-cat-order="54" style="order: 54;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_71', 'الجزيرة الوثائقية', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2025/05/d8aad986d8b2d98ad984288297402425690659400800.jpg" alt="الجزيرة الوثائقية" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">الجزيرة الوثائقية</div>
+              </div>
+                    <div class="channel" data-id="gen_78" data-category="monoat" data-name="TRT1" data-src="https://tv-trt1.medya.trt.com.tr/master.m3u8?v=1793055268" data-all-order="55" data-cat-order="55" style="order: 55;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_78', 'TRT1', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/06/picsart_26-06-13_20-39-55-1785495011693326096667.jpg" alt="TRT1" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">TRT1</div>
+              </div>
+                    <div class="channel" data-id="gen_80" data-category="monoat" data-name="يمن شباب" data-src="https://yemenshabab.site:13334/app/live/ts:master.m3u8?v=1792445873" data-all-order="56" data-cat-order="56" style="order: 56;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_80', 'يمن شباب', event)">★</div>
+        <img src="uploads/channel_logos/ch_1792445873_752.png" alt="يمن شباب" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">يمن شباب</div>
+              </div>
+                    <div class="channel" data-id="gen_82" data-category="islam" data-name="سورة البقرة" data-all-order="57" data-cat-order="57" style="order: 57;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_82', 'سورة البقرة', event)">★</div>
+        <a href="intent://video?json=+ILxFI6ChFt5I0jpLBPDmiMhvURGHZW0G8B2r7vjCdCwuNGBd16q71gqpoLbHVzGfiEXKyAflYmxGiuglPK4WZV0HHgOjOI9vID4zwwUTc1NKUF6JvneG1HS/V+St68Y99xxcVsN7db8onTNO69NJHOKN90nY/LTi4gtGOEAbUUXeZ47VLs7883uZaqTfEWV6QZYGGpCm1dJVkww7C7bTEEqsypSOui1Xq1l6WoFAKyFOOdR0642eaglB4NaFIT4r0XZTC88HYDttR8dimAQdBTRe1qgAV1SEWXQIe3eHdzE53ShbjTOb2rWyFtVhQZOZ2XLdEdyBXG/phxttfTV0g==#Intent;scheme=myapp;package=com.arix.player;end&amp;v=1792710317" target="_blank" onclick="updateCurrentChannelName('سورة البقرة')" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; width:100%;">
+          <img src="uploads/channel_logos/ch_1792710263_657.jpg" alt="سورة البقرة" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+          <div class="channel-name">سورة البقرة</div>
+                      <div class="needs-player-badge">مشغل خارجي</div>
+                  </a>
+      </div>
+                    <div class="channel" data-id="gen_83" data-category="islam" data-name="عبد الباسط" data-all-order="58" data-cat-order="58" style="order: 58;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_83', 'عبد الباسط', event)">★</div>
+        <a href="intent://video?json=uiDcGhquEjfjU4pDVbHkGfyd6rzsvP1SRtNYLiaEvhLlX4rwX2r4jqfOxOrNidjN0/lpRXIaZoj8efw05CHSTxgDPSRxjrZw3G7OAazN4LBPYLqd0UJNeMf3CwjRxO27IQxwfHA4PBdaVjSqutIswHd3mmK/vzowVPFJ5ezUufSVtx7sVfhTdY61sZpCAaHIVsGk5M889vTsJmiElFk8GHAXpimpA4ORy+ENlzb5k1s/ZMjjsB0Y15VEAvOMXEzTOOwYixnbuuvFffpIIt+TuUxXfIw5z0sirtILV03tO5QZCZyBb917XPZ9l2fC/Ufb#Intent;scheme=myapp;package=com.arix.player;end&amp;v=1792710440" target="_blank" onclick="updateCurrentChannelName('عبد الباسط')" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; width:100%;">
+          <img src="uploads/channel_logos/ch_1792710440_751.jpg" alt="عبد الباسط" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+          <div class="channel-name">عبد الباسط</div>
+                      <div class="needs-player-badge">مشغل خارجي</div>
+                  </a>
+      </div>
+                    <div class="channel" data-id="gen_84" data-category="islam" data-name="الرقية الشرعية" data-all-order="59" data-cat-order="59" style="order: 59;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_84', 'الرقية الشرعية', event)">★</div>
+        <a href="intent://video?json=evi/J7ZfjKCd1J75teNbIgOuuWTu8qVWFu+GPFK6KL8G/pAPWEXwOHKjnyI18rJR1XgDvUOL4wF4AMphZpB8X9WitGQ+/ktrU2L0CE+V+Xr6G/hiwyUQSTqMZXnip/a13E6Eg6eEgYaMFOYI2hgAQ7RIOxXFUsOCvqH66Qyv0b0PjUFZL3b698oZSwcM8PB9PGnVXfJp4hqSEqizxBwkUKsWbg+e+lSy0Ob2CTJlgHYFD9kG92PQoqiwKmWcSMCFA665ZO7ypVYW74Y8Uroov9Dk7gMmGVOAglROkXDjNMZMV3yMOc9LIq7SC1dN7TuUGQmcgW/de1z2fZdnwv1H2w==#Intent;scheme=myapp;package=com.arix.player;end&amp;v=1792710583" target="_blank" onclick="updateCurrentChannelName('الرقية الشرعية')" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; width:100%;">
+          <img src="uploads/channel_logos/ch_1792710583_155.jpg" alt="الرقية الشرعية" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+          <div class="channel-name">الرقية الشرعية</div>
+                      <div class="needs-player-badge">مشغل خارجي</div>
+                  </a>
+      </div>
+                    <div class="channel" data-id="gen_85" data-category="islam" data-name="محمد المنشاوي" data-all-order="60" data-cat-order="60" style="order: 60;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_85', 'محمد المنشاوي', event)">★</div>
+        <a href="intent://video?json=bA+4RPUKWWNU4NxrI1nsYVRbSWX8+KIT55C06rA2QOCZjNDH52PK/rNs8++kn2TZNeopJG4dYZSEXtLHWHvliyXMUDrQ/bHVgxSnyrHfJ8UCCpOiVn0cgKUre/jlUovypxA2P9tWIAdey5f4uxglvltv4/oSviHxxeFR5zqVHAwyXebO1G5BAbo1ex+restteInsTOztw244p8mWXF0Rr8Q7za/iuiSmKv3e9G7kitR1HHsCa29xaUuPRS8W+oF++dUJMLzxRnGJfJ2+QMyxMq1nkgUG3Qk93XRxcnQzzlbMZMJKTKQmFAxcVA3GzgYt6VVf38tfJfVwO893KQkiWA==#Intent;scheme=myapp;package=com.arix.player;end&amp;v=1792710646" target="_blank" onclick="updateCurrentChannelName('محمد المنشاوي')" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; width:100%;">
+          <img src="uploads/channel_logos/ch_1792710646_959.jpg" alt="محمد المنشاوي" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+          <div class="channel-name">محمد المنشاوي</div>
+                      <div class="needs-player-badge">مشغل خارجي</div>
+                  </a>
+      </div>
+                    <div class="channel" data-id="gen_87" data-category="sport" data-name="بين سبورت 1" data-all-order="61" data-cat-order="61" style="order: 61;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_87', 'بين سبورت 1', event)">★</div>
+        <a href="intent://video?json=c/NajpsEsvqjHSuAq3hnlzkwnK9fw8gWvbGO2bojJIhOtNQKZrKucNYa7JNwvhJZxKnjYO3T5B0BHXSixxYOIQHWnMFoM6jWqZc2mojEebU+mOgpYsH6ZEhNfBEG7bRX99xxcVsN7db8onTNO69NJHOKN90nY/LTi4gtGOEAbUUXeZ47VLs7883uZaqTfEWV6QZYGGpCm1dJVkww7C7bTEEqsypSOui1Xq1l6WoFAKyFOOdR0642eaglB4NaFIT4kGNOrvgECyMjwcvyNp4BQ0FMK40fubtqdX2uuNxGMkU2Mo2IcpkFoVx9VTeKmky/#Intent;scheme=myapp;package=com.arix.player;end&amp;v=1793006663" target="_blank" onclick="updateCurrentChannelName('بين سبورت 1')" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; width:100%;">
+          <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/07/picsart_26-07-24_14-04-30-5207520120036092357227.jpg" alt="بين سبورت 1" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+          <div class="channel-name">بين سبورت 1</div>
+                      <div class="needs-player-badge">مشغل خارجي</div>
+                  </a>
+      </div>
+                    <div class="channel" data-id="gen_88" data-category="sport" data-name="بين سبورت 2" data-all-order="62" data-cat-order="62" style="order: 62;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_88', 'بين سبورت 2', event)">★</div>
+        <a href="intent://video?json=c/NajpsEsvqjHSuAq3hnl1W2NAKjCe0LMMRg5qoarsZKsrHdmQsWb9nQunCI8foIAErpuzN2sWOeZ4MvWhp68OIIiuzXWNuYl2VH+vfnIXodJH/GRRkg7LQuOBhYX/eIH1eF/fFLvUg2cP/QI6BtNPQcFPTvt/BmKWKope/gz+4ztwu0zGVhS1VyXKXTUQ4xxz/L96spz8u/HAbrXIv22oN08KSswE3oExQrrsBS+57LzKKN1+5UyJWucN7gTGdjpm/7s7Zsmkwy+nuF9LoQp0EIinSFmKx3J9ZU+hzsT9G7xRCVa81006PUGZCkwyYIo3fFuQvJnxB+TPoI+6xoWA==#Intent;scheme=myapp;package=com.arix.player;end&amp;v=1793012309" target="_blank" onclick="updateCurrentChannelName('بين سبورت 2')" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; width:100%;">
+          <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/07/picsart_26-07-24_14-05-15-0233965443826497128325.jpg" alt="بين سبورت 2" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+          <div class="channel-name">بين سبورت 2</div>
+                      <div class="needs-player-badge">مشغل خارجي</div>
+                  </a>
+      </div>
+                    <div class="channel" data-id="gen_89" data-category="sport" data-name="بين سبورت 3" data-all-order="63" data-cat-order="63" style="order: 63;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_89', 'بين سبورت 3', event)">★</div>
+        <a href="intent://video?json=c/NajpsEsvqjHSuAq3hnlzWWO93rkQXi5xvL27pHYzzFfGRv2ZSotKC8pxiOqAHSGcyK0mq3KXRzSzsQmhE9B5Jw09Qpga4kJwSii3Kbhnqgp6C6WQ0Re/hanzon7yTdazCU2pf0VGl4qLNcu2jfi657MEr7dElsJqw3xmfGO1rRcg61nk8KAZE2WGxo6KBajmSPFUOj21v/2EG8/al43pDNzwMH1KckID6vPFvvD0GyKAnn4DSab3rXQzWGspnwyZY7MqyR9DL/pUk+y1cTO9Rjc7rNbHO/JXVpJQ4ovkNQwzicYaNVpKN3sHwtz1eKs5Jrf5NQGfMMcgrtGwXi02zE7hk8fEMwxjRU50guuh25MiZ+kDAKIO1v61oI7OgbrhXtPSGgdI5n+TJnnSJ1jJ7mgqtBRyFEmk7kefY0nD2ep7aHT76FwsvRUrWPuUXuknqvEIJCC23mYoBefrB0+uAoV2IDvCTV37kIoPTF16pD7giJoxPu9dRd3EWO/N1sgpPhZpROHGHMbmudn+xolCjbTagtA095LIZBBekXerZhUe8z8jknbXwxaegWRGuXNiCHrku5kPnYL4Isy9DoJhuGFW/8H6HiXsNJcyHckzeO4S9GUUewQ3Ur0l8yIT/4chCMnHFw9RBQCxUIYXWXZtqH0Z1i2OMIVBgKMFUW7uCcyCoW1EL8VsomNP/ehbmEFoH420pvG51MQ5m/Cw0dW5n2K8CkjVX9hnxAxwLhYZUNOZgY+i+WYGS7baG3gGjl3dCq8UO4solML+5gOrJYObvFEJVrzXTTo9QZkKTDJgijd8W5C8mfEH5M+gj7rGhY#Intent;scheme=myapp;package=com.arix.player;end&amp;v=1793012321" target="_blank" onclick="updateCurrentChannelName('بين سبورت 3')" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; width:100%;">
+          <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/07/picsart_26-07-24_14-06-06-6307303786872792120299.jpg" alt="بين سبورت 3" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+          <div class="channel-name">بين سبورت 3</div>
+                      <div class="needs-player-badge">مشغل خارجي</div>
+                  </a>
+      </div>
+                    <div class="channel" data-id="gen_95" data-category="sport" data-name="بين سبورت 4" data-all-order="64" data-cat-order="64" style="order: 64;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_95', 'بين سبورت 4', event)">★</div>
+        <a href="intent://video?json=c/NajpsEsvqjHSuAq3hnl7njTavyyrMgGBSKXzY4A0lKsrHdmQsWb9nQunCI8foIAErpuzN2sWOeZ4MvWhp68OIIiuzXWNuYl2VH+vfnIXodJH/GRRkg7LQuOBhYX/eIS53PHYouNRwfCoP8ObSH/fQcFPTvt/BmKWKope/gz+4ztwu0zGVhS1VyXKXTUQ4xxz/L96spz8u/HAbrXIv22oN08KSswE3oExQrrsBS+57LzKKN1+5UyJWucN7gTGdjpm/7s7Zsmkwy+nuF9LoQp0iI83QnLqgFp8tK35I0tDG7xRCVa81006PUGZCkwyYIo3fFuQvJnxB+TPoI+6xoWA==#Intent;scheme=myapp;package=com.arix.player;end&amp;v=1793012337" target="_blank" onclick="updateCurrentChannelName('بين سبورت 4')" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; width:100%;">
+          <img src="uploads/sport_logos/sp_1792442229_503.jpg" alt="بين سبورت 4" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+          <div class="channel-name">بين سبورت 4</div>
+                      <div class="needs-player-badge">مشغل خارجي</div>
+                  </a>
+      </div>
+                    <div class="channel" data-id="gen_96" data-category="sport" data-name="بين سبورت 5" data-all-order="65" data-cat-order="65" style="order: 65;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_96', 'بين سبورت 5', event)">★</div>
+        <a href="intent://video?json=c/NajpsEsvqjHSuAq3hnl4Ghbtkg/oOg8uC9NpFd1DRKsrHdmQsWb9nQunCI8foIAErpuzN2sWOeZ4MvWhp68OIIiuzXWNuYl2VH+vfnIXodJH/GRRkg7LQuOBhYX/eI02XyGUy2ks2ohV3VBkBZnfQcFPTvt/BmKWKope/gz+4ztwu0zGVhS1VyXKXTUQ4xxz/L96spz8u/HAbrXIv22oN08KSswE3oExQrrsBS+57LzKKN1+5UyJWucN7gTGdjpm/7s7Zsmkwy+nuF9LoQpzYEG2QFuQ7TGydOPHV0Lxi7xRCVa81006PUGZCkwyYIo3fFuQvJnxB+TPoI+6xoWA==#Intent;scheme=myapp;package=com.arix.player;end&amp;v=1793012357" target="_blank" onclick="updateCurrentChannelName('بين سبورت 5')" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; width:100%;">
+          <img src="uploads/sport_logos/sp_1792442401_481.jpg" alt="بين سبورت 5" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+          <div class="channel-name">بين سبورت 5</div>
+                      <div class="needs-player-badge">مشغل خارجي</div>
+                  </a>
+      </div>
+                    <div class="channel" data-id="gen_97" data-category="sport" data-name="بين سبورت 6" data-all-order="66" data-cat-order="66" style="order: 66;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_97', 'بين سبورت 6', event)">★</div>
+        <a href="intent://video?json=c/NajpsEsvqjHSuAq3hnl9FJn4XAGEjqTlHV1t6Td0JKsrHdmQsWb9nQunCI8foIAErpuzN2sWOeZ4MvWhp68OIIiuzXWNuYl2VH+vfnIXodJH/GRRkg7LQuOBhYX/eI/wpM8Y88aQqemRnMmvgytfQcFPTvt/BmKWKope/gz+4ztwu0zGVhS1VyXKXTUQ4xxz/L96spz8u/HAbrXIv22oN08KSswE3oExQrrsBS+57LzKKN1+5UyJWucN7gTGdjpm/7s7Zsmkwy+nuF9LoQp51Phx7yXoxW5rBtBLOU1q+7xRCVa81006PUGZCkwyYIo3fFuQvJnxB+TPoI+6xoWA==#Intent;scheme=myapp;package=com.arix.player;end&amp;v=1793012384" target="_blank" onclick="updateCurrentChannelName('بين سبورت 6')" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; width:100%;">
+          <img src="uploads/sport_logos/sp_1792442492_468.jpg" alt="بين سبورت 6" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+          <div class="channel-name">بين سبورت 6</div>
+                      <div class="needs-player-badge">مشغل خارجي</div>
+                  </a>
+      </div>
+                    <div class="channel" data-id="gen_90" data-category="sport" data-name="الوان 1" data-all-order="67" data-cat-order="67" style="order: 67;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_90', 'الوان 1', event)">★</div>
+        <a href="intent://video?json=jDHnc/Yg+5k9mk0wURt4tMsyhBEefcrlD2wLo3bwomfEPLWP/sI7hmhUNwLpFJlF1aK0ZD7+S2tTYvQIT5X5eh3bDMis4UOrVqOXjZWm2LP0HBT077fwZiliqKXv4M/uM7cLtMxlYUtVclyl01EOMcc/y/erKc/LvxwG61yL9tqDdPCkrMBN6BMUK67AUvuey8yijdfuVMiVrnDe4ExnY8fRFJ+7SEWJWRQ3JdLd3P/8hD8HHEDymM9vRtQ8B5RzTFd8jDnPSyKu0gtXTe07lBkJnIFv3Xtc9n2XZ8L9R9s=#Intent;scheme=myapp;package=com.arix.player;end&amp;v=1793012401" target="_blank" onclick="updateCurrentChannelName('الوان 1')" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; width:100%;">
+          <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/09/picsart_26-09-06_15-06-40-9903641372746138563250.jpg" alt="الوان 1" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+          <div class="channel-name">الوان 1</div>
+                      <div class="needs-player-badge">مشغل خارجي</div>
+                  </a>
+      </div>
+                    <div class="channel" data-id="gen_91" data-category="sport" data-name="الوان 2" data-all-order="68" data-cat-order="68" style="order: 68;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_91', 'الوان 2', event)">★</div>
+        <a href="intent://video?json=jDHnc/Yg+5k9mk0wURt4tDeVtCvr8QK8yrmuhaauugLEPLWP/sI7hmhUNwLpFJlF1aK0ZD7+S2tTYvQIT5X5er7XNfqPyrcDd5vidrCH40r0HBT077fwZiliqKXv4M/uM7cLtMxlYUtVclyl01EOMcc/y/erKc/LvxwG61yL9tqDdPCkrMBN6BMUK67AUvuey8yijdfuVMiVrnDe4ExnY8fRFJ+7SEWJWRQ3JdLd3P/8hD8HHEDymM9vRtQ8B5RzTFd8jDnPSyKu0gtXTe07lBkJnIFv3Xtc9n2XZ8L9R9s=#Intent;scheme=myapp;package=com.arix.player;end&amp;v=1793012467" target="_blank" onclick="updateCurrentChannelName('الوان 2')" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; width:100%;">
+          <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/09/picsart_26-09-06_15-07-01-8615121668349682657428.jpg" alt="الوان 2" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+          <div class="channel-name">الوان 2</div>
+                      <div class="needs-player-badge">مشغل خارجي</div>
+                  </a>
+      </div>
+                    <div class="channel" data-id="gen_92" data-category="sport" data-name="الوان 3" data-all-order="69" data-cat-order="69" style="order: 69;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_92', 'الوان 3', event)">★</div>
+        <a href="intent://video?json=jDHnc/Yg+5k9mk0wURt4tLaqmDiOk2JRRfZgzuxaA5fEPLWP/sI7hmhUNwLpFJlF1aK0ZD7+S2tTYvQIT5X5evIrN/ir0T/Nhm1qiN8HGDX0HBT077fwZiliqKXv4M/uM7cLtMxlYUtVclyl01EOMcc/y/erKc/LvxwG61yL9tqDdPCkrMBN6BMUK67AUvuey8yijdfuVMiVrnDe4ExnY8fRFJ+7SEWJWRQ3JdLd3P/cV4miScNTOPaThk6fbtatTFd8jDnPSyKu0gtXTe07lBkJnIFv3Xtc9n2XZ8L9R9s=#Intent;scheme=myapp;package=com.arix.player;end&amp;v=1793012482" target="_blank" onclick="updateCurrentChannelName('الوان 3')" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; width:100%;">
+          <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/09/picsart_26-09-06_15-07-14-4253052859009341752146.jpg" alt="الوان 3" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+          <div class="channel-name">الوان 3</div>
+                      <div class="needs-player-badge">مشغل خارجي</div>
+                  </a>
+      </div>
+                    <div class="channel" data-id="gen_86" data-category="sport" data-name="الكاس 1" data-all-order="70" data-cat-order="70" style="order: 70;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_86', 'الكاس 1', event)">★</div>
+        <a href="intent://video?json=L88QO6H5LgJLjWT4oe1aEnL9vQJ0/o1FAdtiPn5GK46h0505FTbXxlhNzivz9HdlF4ifYmjGB09pcLF/Wwe8h9O1OHO/TVA0UPNdgbckfxxPYLqd0UJNeMf3CwjRxO27IQxwfHA4PBdaVjSqutIswHd3mmK/vzowVPFJ5ezUufSVtx7sVfhTdY61sZpCAaHIVsGk5M889vTsJmiElFk8GHAXpimpA4ORy+ENlzb5k1vQhUMBkxekuXQQSSiPIg5AClqoNyTCZ6JJucFGllQrlPyiUDZKpx3neeW3JRhC0bB7ZYOd+hpDt2UlxTZA7Jrr#Intent;scheme=myapp;package=com.arix.player;end&amp;v=1793012508" target="_blank" onclick="updateCurrentChannelName('الكاس 1')" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; width:100%;">
+          <img src="uploads/sport_logos/sp_1790501792_586.jpg" alt="الكاس 1" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+          <div class="channel-name">الكاس 1</div>
+                      <div class="needs-player-badge">مشغل خارجي</div>
+                  </a>
+      </div>
+                    <div class="channel" data-id="gen_93" data-category="sport" data-name="الكاس 2" data-all-order="71" data-cat-order="71" style="order: 71;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_93', 'الكاس 2', event)">★</div>
+        <a href="intent://video?json=uUcD21d1B9pR9YWgb23bu79hWdMvKVe44gl3PTEHfaVM9fJKZgXWcrSGRIG6l5keXRZU/2z1qadBBYUX5b/8Zvb/rfh8DtHkHi0BAy+MSmj0HBT077fwZiliqKXv4M/uM7cLtMxlYUtVclyl01EOMcc/y/erKc/LvxwG61yL9tqDdPCkrMBN6BMUK67AUvuey8yijdfuVMiVrnDe4ExnY+dtFA+alSlm7oAQOuq8K3FMmk0uDd0AmU8A6yRkOLHjwpm1rTvT4d2YAl2OBQaLj09FjqerjOtONuDMchpPjX8=#Intent;scheme=myapp;package=com.arix.player;end&amp;v=1793012524" target="_blank" onclick="updateCurrentChannelName('الكاس 2')" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; width:100%;">
+          <img src="uploads/sport_logos/sp_1790538012_262.jpg" alt="الكاس 2" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+          <div class="channel-name">الكاس 2</div>
+                      <div class="needs-player-badge">مشغل خارجي</div>
+                  </a>
+      </div>
+                    <div class="channel" data-id="gen_94" data-category="sport" data-name="الكاس 3" data-all-order="72" data-cat-order="72" style="order: 72;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_94', 'الكاس 3', event)">★</div>
+        <a href="intent://video?json=L88QO6H5LgJLjWT4oe1aErZiIOQJbg4OJQKZ4Cybntqh0505FTbXxlhNzivz9HdlF4ifYmjGB09pcLF/Wwe8h3OYtZwLlkhgaZpRz3ivoCbuHwsdsgUEXMb9CkC3TNWVA1J3vCMpQheyDcjkGGPAM9h75VRqeNMJP82K0+hUUHd7M0jRC2/h4VFYpbAVx7Bu0AlKiARC4ONGPc9z5ohZ1aZYI9u+jGKCCEPc61HKsmvDJ75H4OAvhTJEr+iTVhfaGS1ExxeQWopbtkN/5RyeiX+40fzH1XO4Agh19SK9CnBwjv+xU9v7JPv8y7z5CkQw#Intent;scheme=myapp;package=com.arix.player;end&amp;v=1793012572" target="_blank" onclick="updateCurrentChannelName('الكاس 3')" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; width:100%;">
+          <img src="uploads/sport_logos/sp_1790538068_319.jpg" alt="الكاس 3" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+          <div class="channel-name">الكاس 3</div>
+                      <div class="needs-player-badge">مشغل خارجي</div>
+                  </a>
+      </div>
+                    <div class="channel" data-id="gen_98" data-category="sport" data-name="1 للنت الضعيف" data-all-order="73" data-cat-order="73" style="order: 73;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_98', '1 للنت الضعيف', event)">★</div>
+        <a href="intent://video?json=c/NajpsEsvqjHSuAq3hnl3aklaiFWj60RI8MUHgWQtTfMOt2geJFaZplqxOUITQ99gEeixKmn4ZtrBH2bac2+lrjoBSJX92FmdCp9yCGJn3ztElsdPN0KxWm+Bx+NsLwazD/A9PF0bj40bNW45rgFhCjAbZ4y++lArG7kSoHYxse9tRiuCkas3eU+V2iaCljnAK8g1b8QMHgnHDA/H2blX3ql2g+fS2N7MLl3ftQm5rGEdcHYmxYozblLgNL2xTWn9wwSZdK6KYOxALYwyZdy7EVWn8i+cJ+t4184PxXea/El68R7bsoM05t6GrE0sYPiL7GLfvfmTmSzEeEXKTOZmJvbP50RvZ5lekkQGifLlh/uNH8x9VzuAIIdfUivQpwcI7/sVPb+yT7/Mu8+QpEMA==#Intent;scheme=myapp;package=com.arix.player;end&amp;v=1793012601" target="_blank" onclick="updateCurrentChannelName('1 للنت الضعيف')" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; width:100%;">
+          <img src="uploads/sport_logos/sp_1792443649_361.jpg" alt="1 للنت الضعيف" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+          <div class="channel-name">1 للنت الضعيف</div>
+                      <div class="needs-player-badge">مشغل خارجي</div>
+                  </a>
+      </div>
+                    <div class="channel" data-id="gen_99" data-category="sport" data-name="2 للنت الضعيف" data-all-order="74" data-cat-order="74" style="order: 74;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_99', '2 للنت الضعيف', event)">★</div>
+        <a href="intent://video?json=c/NajpsEsvqjHSuAq3hnl+nIJOGAaG8eWPgK+aBQqfHfMOt2geJFaZplqxOUITQ99gEeixKmn4ZtrBH2bac2+lrjoBSJX92FmdCp9yCGJn3ztElsdPN0KxWm+Bx+NsLwazD/A9PF0bj40bNW45rgFhCjAbZ4y++lArG7kSoHYxtO7OnIf3Ei+jazERGHjiEZnAK8g1b8QMHgnHDA/H2blX3ql2g+fS2N7MLl3ftQm5rGEdcHYmxYozblLgNL2xTWn9wwSZdK6KYOxALYwyZdy7EVWn8i+cJ+t4184PxXea/El68R7bsoM05t6GrE0sYP7MVxI/4D5iqkbbTtEeV5EGJvbP50RvZ5lekkQGifLlh/uNH8x9VzuAIIdfUivQpwcI7/sVPb+yT7/Mu8+QpEMA==#Intent;scheme=myapp;package=com.arix.player;end&amp;v=1793012617" target="_blank" onclick="updateCurrentChannelName('2 للنت الضعيف')" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; width:100%;">
+          <img src="uploads/sport_logos/sp_1792443762_730.jpg" alt="2 للنت الضعيف" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+          <div class="channel-name">2 للنت الضعيف</div>
+                      <div class="needs-player-badge">مشغل خارجي</div>
+                  </a>
+      </div>
+                    <div class="channel" data-id="gen_100" data-category="sport" data-name="3 للنت الضعيف" data-all-order="75" data-cat-order="75" style="order: 75;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_100', '3 للنت الضعيف', event)">★</div>
+        <a href="intent://video?json=c/NajpsEsvqjHSuAq3hnl+gO06WWypRDHQ0GJ/9SYkDfMOt2geJFaZplqxOUITQ99gEeixKmn4ZtrBH2bac2+lrjoBSJX92FmdCp9yCGJn3ztElsdPN0KxWm+Bx+NsLwazD/A9PF0bj40bNW45rgFhCjAbZ4y++lArG7kSoHYxs12iCmqyc4cPrBna4GG9hynAK8g1b8QMHgnHDA/H2blX3ql2g+fS2N7MLl3ftQm5rGEdcHYmxYozblLgNL2xTWn9wwSZdK6KYOxALYwyZdy7EVWn8i+cJ+t4184PxXea/El68R7bsoM05t6GrE0sYPYALAsZvFxmnL8ihGveyibGJvbP50RvZ5lekkQGifLlh/uNH8x9VzuAIIdfUivQpwcI7/sVPb+yT7/Mu8+QpEMA==#Intent;scheme=myapp;package=com.arix.player;end&amp;v=1793012632" target="_blank" onclick="updateCurrentChannelName('3 للنت الضعيف')" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; width:100%;">
+          <img src="uploads/sport_logos/sp_1792443857_356.jpg" alt="3 للنت الضعيف" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+          <div class="channel-name">3 للنت الضعيف</div>
+                      <div class="needs-player-badge">مشغل خارجي</div>
+                  </a>
+      </div>
+                    <div class="channel" data-id="gen_102" data-category="sport" data-name="ستارز سبورت 1" data-all-order="76" data-cat-order="76" style="order: 76;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_102', 'ستارز سبورت 1', event)">★</div>
+        <a href="intent://video?json=VB6gjBhf11Lehn7o61BqKb5rfCZz+gPaZ5LAUPFw9ups56fUimXC+KIrRL9oGDmaqkXw3e1dgMfefjOI/r62oC/6HYL5OkZK5eE8c5a32udOF2d4S14WU5G+MxynaKZGBY//hKn2I04YKKdjPnEvadxOhIOnhIGGjBTmCNoYAEO0SDsVxVLDgr6h+ukMr9G9D41BWS92+vfKGUsHDPDwfXrXqjiS3IPz22FZUAAFD8cLClPVosMbyj72sIa2Tj8ZNboeY533xPpaWdMkkiyKH+AE4udW+7HZnScIgm5OjitOFPwFMQ2LsqybgMEAg/RtsRVafyL5wn63jXzg/Fd5r5nmuW7nRzHWU5KbqLAkX37h39WWr/syn64lwh0DkLCF/KJQNkqnHed55bclGELRsHtlg536GkO3ZSXFNkDsmus=#Intent;scheme=myapp;package=com.arix.player;end&amp;v=1793012658" target="_blank" onclick="updateCurrentChannelName('ستارز سبورت 1')" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; width:100%;">
+          <img src="uploads/sport_logos/sp_1792792846_312.jpg" alt="ستارز سبورت 1" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+          <div class="channel-name">ستارز سبورت 1</div>
+                      <div class="needs-player-badge">مشغل خارجي</div>
+                  </a>
+      </div>
+                    <div class="channel" data-id="gen_103" data-category="sport" data-name="ستارز سبورت 2" data-all-order="77" data-cat-order="77" style="order: 77;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_103', 'ستارز سبورت 2', event)">★</div>
+        <a href="intent://video?json=VB6gjBhf11Lehn7o61BqKVqlQZ1Z7nFi/43drqoPQg5s56fUimXC+KIrRL9oGDmaqkXw3e1dgMfefjOI/r62oC/6HYL5OkZK5eE8c5a32uf50WrIvMZES4EFcYQz02NF51U1lRRYgSOcWOtjV+oglZwCvINW/EDB4JxwwPx9m5V96pdoPn0tjezC5d37UJuaxhHXB2JsWKM25S4DS9sU1jjoEFbmuriuK1jMp4tjBKbnH+0eHGCRYsmcHy86VOFlzuMphkOLtlE4icrlwBLE+iVcwBunyLGrZh99077AsrhE6Dfzr8MfgLS1SMOAD9O1G5lofn7ybMdXLO/gx4Sc3Ie+G1LspuRCskazIjkOAhZLWb0z8hx7XWPsVw67LKffi1mKVRtNIbPhm8FMDUccg6pJhtPzoCDW3ifl51ES/3o=#Intent;scheme=myapp;package=com.arix.player;end&amp;v=1793012681" target="_blank" onclick="updateCurrentChannelName('ستارز سبورت 2')" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; width:100%;">
+          <img src="uploads/sport_logos/sp_1792793040_617.jpg" alt="ستارز سبورت 2" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+          <div class="channel-name">ستارز سبورت 2</div>
+                      <div class="needs-player-badge">مشغل خارجي</div>
+                  </a>
+      </div>
+                    <div class="channel" data-id="gen_104" data-category="sport" data-name="ثمانية" data-all-order="78" data-cat-order="78" style="order: 78;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_104', 'ثمانية', event)">★</div>
+        <a href="intent://video?json=phkOznyB8NXhTjL40fqXh3w7qrq4je0XlF2bDOHjlmn43IadfknrpLpSu7ZUwHQg2COXtgR6xNKQWcSRy/8qGa1UOg+eN5fqaQw5hasjWRPBBrIzhkVfZ45eX0ema2ZElHO4Gp668hvtplxRqgk6Ao7hL0ZRR7BDdSvSXzIhP/hyEIyccXD1EFALFQhhdZdm2ofRnWLY4whUGAowVRbu4Nq+3VJ9K+19k40JweJf7POyfpeK4F13OFdrFNkN9/gDVhE535UxyqOM+xUGhCuSwWhv7WAvahhojoFzoSCO17osIZpyWSXIK4m/ziolvSktQSqzKlI66LVerWXpagUArIU451HTrjZ5qCUHg1oUhPjL/KeFLpt3Xzd/9KMe0ZolpxuZ1QgSRjuDfnREe+S858+N8uShVgMgRfEbxhCsZlI=#Intent;scheme=myapp;package=com.arix.player;end&amp;v=1793012694" target="_blank" onclick="updateCurrentChannelName('ثمانية')" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; width:100%;">
+          <img src="uploads/sport_logos/sp_1792793235_967.jpg" alt="ثمانية" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+          <div class="channel-name">ثمانية</div>
+                      <div class="needs-player-badge">مشغل خارجي</div>
+                  </a>
+      </div>
+                    <div class="channel" data-id="gen_105" data-category="sport" data-name="ثمانية 2" data-all-order="79" data-cat-order="79" style="order: 79;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_105', 'ثمانية 2', event)">★</div>
+        <a href="intent://video?json=phkOznyB8NXhTjL40fqXh9R78tmmRA0sQPJcjVDj5r/43IadfknrpLpSu7ZUwHQg2COXtgR6xNKQWcSRy/8qGa1UOg+eN5fqaQw5hasjWROzIv0ej6U2q+/7LkOsGmOulHO4Gp668hvtplxRqgk6Ao7hL0ZRR7BDdSvSXzIhP/hyEIyccXD1EFALFQhhdZdm2ofRnWLY4whUGAowVRbu4AyPxXBdeYcuuE8d7UWebjWCdtW9W1wVOtXGFEFvpNVdqmcJWDaDTiOUPXrMOmykHXHHJEsPudWCPVuF1XV0rAmZDmjZ4cfX4ql/+GxweZY2QSqzKlI66LVerWXpagUArIU451HTrjZ5qCUHg1oUhPi6RsqZcDQUAn3QIDL1g1sipxuZ1QgSRjuDfnREe+S858+N8uShVgMgRfEbxhCsZlI=#Intent;scheme=myapp;package=com.arix.player;end&amp;v=1793012708" target="_blank" onclick="updateCurrentChannelName('ثمانية 2')" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; width:100%;">
+          <img src="uploads/sport_logos/sp_1792793369_814.jpg" alt="ثمانية 2" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+          <div class="channel-name">ثمانية 2</div>
+                      <div class="needs-player-badge">مشغل خارجي</div>
+                  </a>
+      </div>
+                    <div class="channel" data-id="gen_106" data-category="sport" data-name="ثمانية 3" data-all-order="80" data-cat-order="80" style="order: 80;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_106', 'ثمانية 3', event)">★</div>
+        <a href="intent://video?json=phkOznyB8NXhTjL40fqXh3ZHzvt5OFXl4TKCQG3YEZf43IadfknrpLpSu7ZUwHQg2COXtgR6xNKQWcSRy/8qGa1UOg+eN5fqaQw5hasjWROnR0wxA9zg4CLXXuFoUBCHlHO4Gp668hvtplxRqgk6Ao7hL0ZRR7BDdSvSXzIhP/hyEIyccXD1EFALFQhhdZdm2ofRnWLY4whUGAowVRbu4AyLIjefZZ7/hu4IWuwKCSPn8tk3tZhbI+1waqTyMBrR4bs998z7/CC3WewOYMkrKdi9CcO2VJDYbDfBfmnUOzk0cvBkIt8KgvU4BkrIl+48QSqzKlI66LVerWXpagUArIU451HTrjZ5qCUHg1oUhPgOiqibIEX2pvNCaJt7zjBmpxuZ1QgSRjuDfnREe+S858+N8uShVgMgRfEbxhCsZlI=#Intent;scheme=myapp;package=com.arix.player;end&amp;v=1793012738" target="_blank" onclick="updateCurrentChannelName('ثمانية 3')" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; width:100%;">
+          <img src="uploads/sport_logos/sp_1792793482_596.jpg" alt="ثمانية 3" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+          <div class="channel-name">ثمانية 3</div>
+                      <div class="needs-player-badge">مشغل خارجي</div>
+                  </a>
+      </div>
+                    <div class="channel" data-id="gen_107" data-category="sport" data-name="شاهد سبورت" data-all-order="81" data-cat-order="81" style="order: 81;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_107', 'شاهد سبورت', event)">★</div>
+        <a href="intent://video?json=XVMOBd052O0T/hYznBpyBx4ejRQSZmmgoDQb98sUBw1Jo2RgBZz65nBjyh7XD0nXt/Ka9PEI+Ifd7H1+lIfClPJJQbBXKt4tga9ZnIbVQbZiwDrClvFAUmugrkV5yo05fGk+c9bjcvGAqpH+xvQdVlrZMuSv7ocUy2Jk/eLxF9neznY1A+yREZ67aUh9Gu9Qbz7BFq/pmUFiv3Nu7b9OMwhkfdr36/tOSQn4w66Eg/09VW1kpcyP5qPLhu9J5+r5Ha8DOEXEXWfrTz6futFHV9At0iAxjclIGKZ9HQiJanvql7iWoCNdi38+o2dbKMY+Xe5l/xZZwmbRJxwXCHIjwFZhm8X39Bnh6C7UIxeyF6TyxV68v2LzFK8sy2hrTX11KjVjB9kN2HcG3sfbpAJ89acbmdUIEkY7g350RHvkvOfPjfLkoVYDIEXxG8YQrGZS#Intent;scheme=myapp;package=com.arix.player;end&amp;v=1793012755" target="_blank" onclick="updateCurrentChannelName('شاهد سبورت')" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; align-items:center; width:100%;">
+          <img src="uploads/sport_logos/sp_1792794068_433.jpg" alt="شاهد سبورت" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+          <div class="channel-name">شاهد سبورت</div>
+                      <div class="needs-player-badge">مشغل خارجي</div>
+                  </a>
+      </div>
+                    <div class="channel" data-id="gen_79" data-category="sport" data-name="TRT3" data-src="https://tv-trtspor1.medya.trt.com.tr/master.m3u8?v=1793011004" data-all-order="82" data-cat-order="82" style="order: 82;">
+        <div class="fav-star-btn" onclick="requestToggleFavorite('gen_79', 'TRT3', event)">★</div>
+        <img src="https://rashednet1.wordpress.com/wp-content/uploads/2026/06/picsart_26-06-13_20-41-13-1605972214672196856672.jpg" alt="TRT3" onerror="this.src='https://via.placeholder.com/50?text=TV'">
+        <div class="channel-name">TRT3</div>
+              </div>
+      
+</section>
+
+<!-- نافذة التأكيد المنبثقة للمفضلة -->
+<div class="fav-modal-backdrop" id="favConfirmModal" onclick="handleFavModalBackdrop(event)">
+  <div class="fav-modal-card">
+    <div class="fav-modal-icon">⭐️</div>
+    <div class="fav-modal-title" id="favModalTitle">تأكيد الإجراء</div>
+    <div class="fav-modal-desc" id="favModalDesc">هل أنت متأكد من رغبتك في تعديل المفضلة؟</div>
+    <div class="fav-modal-actions">
+      <button type="button" class="fav-modal-btn fav-modal-btn-confirm" id="favModalConfirmBtn">نعم، تأكيد</button>
+      <button type="button" class="fav-modal-btn fav-modal-btn-cancel" onclick="closeFavModal()">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<footer class="custom-footer">
+  <p class="rights-text">جميع الحقوق محفوظة لشبكة الأمير نت © 2026</p>
+</footer>
+
+<div class="floating-bottom-dock">
+  <div class="network-badge-strip">
+برمجة وتطوير م /عبدالحميد داوؤد<strong>778215553</strong>
+  </div>
+
+  <div class="floating-contact-bar">
+                <a href="https://wa.me/778215553" target="_blank" class="contact-btn btn-wa">واتساب</a>
+    
+                <a href="https://t.me/kaian_tech" target="_blank" class="contact-btn btn-tg">تلغرام</a>
+    
+          <a href="tel:+967778215553" class="contact-btn btn-ph">اتصال</a>
+      </div>
+</div>
+
+<script>
+const video = document.getElementById('video');
+let hls;
+let qualityTimer = null;
+let isFavoritesMode = false;
+let previousActiveCategory = "all";
+let pendingFavChannelId = null;
+
+// إعدادات إعلانات PRO للمشغل
+const adVideoUrl = "";
+const adIntervalMinutes = 0;
+let currentChannelStreamSrc = "";
+let adTimer = null;
+let isVideoAdActive = false;
+
+function startAdScheduler() {
+  if (!adVideoUrl || adIntervalMinutes <= 0) return;
+  clearInterval(adTimer);
+  adTimer = setInterval(() => {
+    if (!isVideoAdActive && currentChannelStreamSrc && !video.paused) {
+      playMidrollAd();
+    }
+  }, adIntervalMinutes * 60 * 1000);
+}
+
+function playMidrollAd() {
+  if (isVideoAdActive || !adVideoUrl) return;
+  isVideoAdActive = true;
+
+  const badge = document.getElementById('videoAdBadge');
+  if (badge) badge.style.display = 'block';
+
+  const poster = document.getElementById('playerPoster');
+  if (poster) {
+    poster.style.display = 'none';
+    poster.style.opacity = '0';
+  }
+
+  const qualityOverlay = document.getElementById('qualityOverlay');
+  if (qualityOverlay) qualityOverlay.style.display = 'none';
+
+  if (hls) {
+    try {
+      hls.stopLoad();
+      hls.detachMedia();
+      hls.destroy();
+      hls = null;
+    } catch(e) {}
+  }
+
+  video.pause();
+  video.removeAttribute('src');
+  video.load();
+
+  video.src = adVideoUrl;
+  video.controls = false;
+  video.style.zIndex = "40";
+
+  video.play().catch(e => {
+    console.warn("Autoplay blocked or ad failed:", e);
+    endMidrollAd();
+  });
+
+  video.onended = function() {
+    endMidrollAd();
+  };
+
+  video.onerror = function() {
+    console.error("Ad playback error, resuming channel stream.");
+    endMidrollAd();
+  };
+}
+
+function endMidrollAd() {
+  isVideoAdActive = false;
+  video.onended = null;
+  video.onerror = null;
+  video.controls = true;
+  video.style.zIndex = "10";
+
+  const badge = document.getElementById('videoAdBadge');
+  if (badge) badge.style.display = 'none';
+
+  if (currentChannelStreamSrc) {
+    loadSource(currentChannelStreamSrc);
+  }
+}
+
+// سلايدر البنرات الترويجية لـ PRO
+function startSliderBanners() {
+  const slides = document.querySelectorAll('.pro-slider-slide');
+  if (slides.length <= 1) return;
+  let activeIndex = 0;
+  setInterval(() => {
+    slides[activeIndex].classList.remove('active-slide');
+    activeIndex = (activeIndex + 1) % slides.length;
+    slides[activeIndex].classList.add('active-slide');
+  }, 4500);
+}
+
+function updateCurrentChannelName(name) {
+  const nameSpan = document.getElementById('currentChannelNameText');
+  if (nameSpan) nameSpan.textContent = name;
+}
+
+function getVisitorStorageKey() {
+  let visitorId = localStorage.getItem('tv_visitor_id');
+  if (!visitorId) {
+    visitorId = 'v_' + Math.random().toString(36).substring(2, 10) + Date.now().toString(36);
+    localStorage.setItem('tv_visitor_id', visitorId);
+  }
+  return 'favs_net_8902f3b0_' + visitorId;
+}
+
+function getFavorites() {
+  try { return JSON.parse(localStorage.getItem(getVisitorStorageKey())) || []; } catch(e) { return []; }
+}
+
+function saveFavorites(favs) {
+  localStorage.setItem(getVisitorStorageKey(), JSON.stringify(favs));
+  updateFavoritesUI();
+  if (isFavoritesMode) {
+    applyFavoritesFilter();
+  }
+}
+
+function requestToggleFavorite(id, channelName, event) {
+  event.stopPropagation();
+  pendingFavChannelId = id;
+  const favs = getFavorites();
+  const isAlreadyFav = favs.includes(id);
+
+  const titleElem = document.getElementById('favModalTitle');
+  const descElem = document.getElementById('favModalDesc');
+  const confirmBtn = document.getElementById('favModalConfirmBtn');
+
+  if (isAlreadyFav) {
+    titleElem.textContent = 'إزالة من المفضلة';
+    descElem.innerHTML = `هل تريد إزالة قناة <strong>${channelName}</strong> من قائمة المفضلة؟`;
+    confirmBtn.textContent = 'نعم، إزالة';
+  } else {
+    titleElem.textContent = 'إضافة إلى المفضلة';
+    descElem.innerHTML = `هل تريد إضافة قناة <strong>${channelName}</strong> إلى قائمة المفضلة؟`;
+    confirmBtn.textContent = 'نعم، إضافة';
+  }
+
+  confirmBtn.onclick = function() {
+    executeToggleFavorite(pendingFavChannelId);
+    closeFavModal();
+  };
+
+  const modal = document.getElementById('favConfirmModal');
+  modal.classList.add('active');
+}
+
+function closeFavModal() {
+  const modal = document.getElementById('favConfirmModal');
+  if (modal) modal.classList.remove('active');
+  pendingFavChannelId = null;
+}
+
+function handleFavModalBackdrop(e) {
+  if (e.target.id === 'favConfirmModal') {
+    closeFavModal();
+  }
+}
+
+function executeToggleFavorite(id) {
+  if (!id) return;
+  let favs = getFavorites();
+  if (favs.includes(id)) {
+    favs = favs.filter(item => item !== id);
+  } else {
+    favs.push(id);
+  }
+  saveFavorites(favs);
+}
+
+function updateFavoritesUI() {
+  const favs = getFavorites();
+  document.querySelectorAll('.channel').forEach(ch => {
+    const id = ch.getAttribute('data-id');
+    const star = ch.querySelector('.fav-star-btn');
+    if (star) {
+      if (favs.includes(id)) star.classList.add('is-fav');
+      else star.classList.remove('is-fav');
+    }
+  });
+}
+
+function showQualityMenu() {
+  if (isVideoAdActive) return;
+  const overlay = document.getElementById('qualityOverlay');
+  if (!overlay || overlay.children.length <= 1) return;
+  overlay.classList.add('visible');
+  clearTimeout(qualityTimer);
+  qualityTimer = setTimeout(() => { overlay.classList.remove('visible'); }, 7000);
+}
+
+function handlePlayerClick(e) {
+  if (!e.target.closest('#qualitySelect')) showQualityMenu();
+}
+
+function populateQualityLevels() {
+  const select = document.getElementById('qualitySelect');
+  const overlay = document.getElementById('qualityOverlay');
+  
+  const currentVal = select.value;
+  select.innerHTML = '<option value="-1">تلقائي (Auto)</option>';
+  
+  if (hls && hls.levels && hls.levels.length > 1) {
+    hls.levels.forEach((level, index) => {
+      const opt = document.createElement('option');
+      opt.value = index;
+      opt.text = (level.height ? level.height + 'p' : 'جودة ' + (index + 1));
+      select.appendChild(opt);
+    });
+    select.value = currentVal;
+    overlay.style.display = 'flex';
+    showQualityMenu();
+  } else {
+    overlay.style.display = 'none';
+  }
+}
+
+function changeQuality(levelIndex) {
+  if (hls) {
+    hls.currentLevel = parseInt(levelIndex);
+  }
+  showQualityMenu();
+}
+
+function loadSource(src) {
+  currentChannelStreamSrc = src;
+  startAdScheduler();
+
+  const poster = document.getElementById('playerPoster');
+  if (poster) {
+    poster.style.opacity = '0';
+    setTimeout(() => { poster.style.display = 'none'; }, 400);
+  }
+
+  if (Hls.isSupported()) {
+    if (hls) { hls.destroy(); }
+    hls = new Hls({
+      autoStartLoad: true,
+      startLevel: -1
+    });
+    hls.loadSource(src);
+    hls.attachMedia(video);
+    hls.on(Hls.Events.MANIFEST_PARSED, function () {
+      video.play().catch(()=>{});
+      populateQualityLevels();
+    });
+  } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+    video.src = src;
+    video.addEventListener('loadedmetadata', function () { video.play().catch(()=>{}); });
+    document.getElementById('qualityOverlay').style.display = 'none';
+  }
+}
+
+const notices = ["أهلاً بكم في خدمة البث المباشر الخاصة بشبكتنا","تم ترقية السيرفرات لضمان بث سريع وبدون تقطيع","شبكة الأمير نت"];
+let currentNoticeIndex = 0;
+let countdownValue = 7;
+
+function startNoticeTimer() {
+  const timerElem = document.getElementById('noticeTimer');
+  const textElem = document.getElementById('adminNoticeText');
+  if (!timerElem || !textElem || notices.length <= 1) return;
+
+  setInterval(() => {
+    countdownValue--;
+    if (countdownValue < 0) {
+      countdownValue = 7;
+      currentNoticeIndex = (currentNoticeIndex + 1) % notices.length;
+      textElem.classList.add('fade-switch');
+      setTimeout(() => {
+        textElem.textContent = notices[currentNoticeIndex];
+        textElem.classList.remove('fade-switch');
+      }, 300);
+    }
+    timerElem.textContent = countdownValue + 's';
+  }, 1000);
+}
+
+function startLeaguesAnimation() {
+  const logos = document.querySelectorAll('.league-logo-item');
+  if (logos.length === 0) return;
+  
+  let currentIndex = 0;
+  let isShowing = true;
+
+  setInterval(() => {
+    if (isShowing) {
+      if (currentIndex < logos.length) {
+        logos[currentIndex].classList.add('show');
+        currentIndex++;
+      } else {
+        setTimeout(() => {
+          isShowing = false;
+          currentIndex = 0;
+        }, 3000);
+      }
+    } else {
+      if (currentIndex < logos.length) {
+        logos[currentIndex].classList.add('hide');
+        currentIndex++;
+      } else {
+        setTimeout(() => {
+          logos.forEach(img => {
+            img.classList.remove('show');
+            img.classList.remove('hide');
+          });
+          currentIndex = 0;
+          isShowing = true;
+        }, 800);
+      }
+    }
+  }, 400);
+}
+
+function toggleMode() {
+  document.body.classList.toggle('light-mode');
+  const isLight = document.body.classList.contains('light-mode');
+  document.getElementById('modeIcon').textContent = isLight ? '☀️' : '🌙';
+}
+
+function toggleSearch() {
+  const slideBar = document.getElementById('searchSlideBar');
+  const btn = document.getElementById('searchToggleBtn');
+  slideBar.classList.toggle('open');
+  btn.classList.toggle('active');
+}
+
+function searchChannels() {
+  const query = document.getElementById('searchBar').value.toLowerCase().trim();
+  document.querySelectorAll('.channels .channel').forEach(ch => {
+    ch.style.display = ch.innerText.toLowerCase().includes(query) ? 'flex' : 'none';
+  });
+}
+
+function applyOrderForCategory(category) {
+  document.querySelectorAll('.channels .channel').forEach(ch => {
+    if (category === 'all' || category === 'favorites') {
+      const allOrd = ch.getAttribute('data-all-order');
+      ch.style.order = allOrd !== null ? allOrd : '0';
+    } else {
+      const catOrd = ch.getAttribute('data-cat-order');
+      ch.style.order = catOrd !== null ? catOrd : '0';
+    }
+  });
+}
+
+function applyFavoritesFilter() {
+  const favs = getFavorites();
+  applyOrderForCategory('favorites');
+  document.querySelectorAll('.channels .channel').forEach(ch => {
+    ch.style.display = favs.includes(ch.getAttribute('data-id')) ? 'flex' : 'none';
+  });
+}
+
+function toggleFavoritesMode() {
+  const favBtn = document.getElementById('favToggleBtn');
+  isFavoritesMode = !isFavoritesMode;
+
+  if (isFavoritesMode) {
+    if (favBtn) favBtn.classList.add('active-fav-mode');
+    const arixCard = document.getElementById('arixPlayerCard');
+    if (arixCard) arixCard.style.display = 'none';
+    applyFavoritesFilter();
+
+    const channelsElem = document.getElementById('channels');
+    if (channelsElem) {
+      channelsElem.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  } else {
+    if (favBtn) favBtn.classList.remove('active-fav-mode');
+    const currentActivePill = document.querySelector('.cat-pill.active');
+    if (currentActivePill) {
+      filterChannels(previousActiveCategory, currentActivePill);
+    } else {
+      const dropdownSelect = document.getElementById('categoriesDropdownSelect');
+      if (dropdownSelect) {
+        filterChannelsDropdown(dropdownSelect.value || previousActiveCategory);
+      } else {
+        filterChannels(previousActiveCategory, null);
+      }
+    }
+  }
+}
+
+function filterChannels(category, btn) {
+  if (isFavoritesMode) {
+    isFavoritesMode = false;
+    const favBtn = document.getElementById('favToggleBtn');
+    if (favBtn) favBtn.classList.remove('active-fav-mode');
+  }
+
+  previousActiveCategory = category;
+  document.querySelectorAll('.cat-pill').forEach(pill => pill.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+
+  const arixCard = document.getElementById('arixPlayerCard');
+  if (category === 'sport') arixCard.style.display = 'flex';
+  else arixCard.style.display = 'none';
+
+  applyOrderForCategory(category);
+
+  document.querySelectorAll('.channels .channel').forEach(ch => {
+    if (category === 'all') ch.style.display = 'flex';
+    else ch.style.display = (ch.getAttribute('data-category') === category) ? 'flex' : 'none';
+  });
+}
+
+function filterChannelsDropdown(category) {
+  if (isFavoritesMode) {
+    isFavoritesMode = false;
+    const favBtn = document.getElementById('favToggleBtn');
+    if (favBtn) favBtn.classList.remove('active-fav-mode');
+  }
+
+  previousActiveCategory = category;
+  const arixCard = document.getElementById('arixPlayerCard');
+  if (category === 'sport') arixCard.style.display = 'flex';
+  else arixCard.style.display = 'none';
+
+  applyOrderForCategory(category);
+
+  document.querySelectorAll('.channels .channel').forEach(ch => {
+    if (category === 'all') ch.style.display = 'flex';
+    else ch.style.display = (ch.getAttribute('data-category') === category) ? 'flex' : 'none';
+  });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  startNoticeTimer();
+  startLeaguesAnimation();
+  startSliderBanners();
+  updateFavoritesUI();
+
+  const defaultCategory = "all";
+  if (defaultCategory) {
+      const targetPill = document.querySelector(`.cat-pill[onclick*="'${defaultCategory}'"]`);
+      if (targetPill) {
+          filterChannels(defaultCategory, targetPill);
+      } else {
+          filterChannels(defaultCategory, null);
+      }
+      const dropdownSelect = document.getElementById('categoriesDropdownSelect');
+      if (dropdownSelect) {
+          dropdownSelect.value = defaultCategory;
+          filterChannelsDropdown(defaultCategory);
+      }
+  }
+
+  const channels = document.querySelectorAll('.channels .channel[data-src]');
+  channels.forEach(channelsItem => {
+    channelsItem.addEventListener('click', function () {
+      document.querySelectorAll('.channels .channel').forEach(c => c.classList.remove('current-active'));
+      this.classList.add('current-active');
+      loadSource(this.getAttribute('data-src'));
+      updateCurrentChannelName(this.getAttribute('data-name'));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+});
+</script>
+
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"bdacd17829a045ffa009414d2fb72a31","r":1,"spa":2}' crossorigin="anonymous"></script>
+</body>
+</html>

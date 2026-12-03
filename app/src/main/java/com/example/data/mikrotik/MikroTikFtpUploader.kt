@@ -47,6 +47,57 @@ object MikroTikFtpUploader {
         remoteDir: String,
         localRootDir: File,
         onProgress: (HotspotFtpUploadProgress) -> Unit = {}
+    ): HotspotFtpUploadResult = uploadFilesList(
+        host = host,
+        ftpPort = ftpPort,
+        username = username,
+        password = password,
+        remoteDir = remoteDir,
+        localRootDir = localRootDir,
+        filesToUpload = if (localRootDir.exists() && localRootDir.isDirectory) {
+            localRootDir.walkTopDown()
+                .filter { it.isFile && !it.name.startsWith(".") }
+                .sortedBy { it.relativeTo(localRootDir).path }
+                .toList()
+        } else emptyList(),
+        onProgress = onProgress
+    )
+
+    suspend fun uploadSpecificFiles(
+        host: String,
+        ftpPort: Int,
+        username: String,
+        password: String,
+        remoteDir: String,
+        localRootDir: File,
+        relativePaths: List<String>,
+        onProgress: (HotspotFtpUploadProgress) -> Unit = {}
+    ): HotspotFtpUploadResult {
+        val list = relativePaths.mapNotNull { rel ->
+            val f = File(localRootDir, rel.trimStart('/'))
+            if (f.exists() && f.isFile) f else null
+        }
+        return uploadFilesList(
+            host = host,
+            ftpPort = ftpPort,
+            username = username,
+            password = password,
+            remoteDir = remoteDir,
+            localRootDir = localRootDir,
+            filesToUpload = list,
+            onProgress = onProgress
+        )
+    }
+
+    private suspend fun uploadFilesList(
+        host: String,
+        ftpPort: Int,
+        username: String,
+        password: String,
+        remoteDir: String,
+        localRootDir: File,
+        filesToUpload: List<File>,
+        onProgress: (HotspotFtpUploadProgress) -> Unit = {}
     ): HotspotFtpUploadResult = withContext(Dispatchers.IO) {
         if (!localRootDir.exists() || !localRootDir.isDirectory) {
             return@withContext HotspotFtpUploadResult(
@@ -56,11 +107,6 @@ object MikroTikFtpUploader {
                 errorMessage = "مجلد صفحة الدخول غير موجود محلياً"
             )
         }
-
-        val filesToUpload = localRootDir.walkTopDown()
-            .filter { it.isFile && !it.name.startsWith(".") }
-            .sortedBy { it.relativeTo(localRootDir).path }
-            .toList()
 
         if (filesToUpload.isEmpty()) {
             return@withContext HotspotFtpUploadResult(

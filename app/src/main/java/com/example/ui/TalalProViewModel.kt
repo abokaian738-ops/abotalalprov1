@@ -4210,6 +4210,188 @@ class TalalProViewModel(
         }
     }
 
+    fun uploadSpecificPortalFiles(
+        router: RouterEntity?,
+        localDir: java.io.File,
+        remoteHtmlDir: String,
+        customFtpPort: Int?,
+        relativePaths: List<String>,
+        onComplete: (HotspotFtpUploadResult) -> Unit = {}
+    ) {
+        val target = router ?: activeRouter.value ?: allRouters.value.firstOrNull()
+        if (target == null) {
+            val err = HotspotFtpUploadResult(false, 0, relativePaths.size, errorMessage = "يرجى اختيار راوتر أولاً")
+            snackbarMessage.value = err.errorMessage
+            onComplete(err)
+            return
+        }
+        viewModelScope.launch {
+            val res = repository.uploadSpecificPortalFiles(
+                router = target,
+                localDir = localDir,
+                remoteHtmlDir = remoteHtmlDir,
+                customFtpPort = customFtpPort,
+                relativePaths = relativePaths
+            )
+            snackbarMessage.value = if (res.isSuccess) {
+                "⚡ تمت المزامنة الفورية (${res.uploadedCount} ملف) إلى الراوتر ✓"
+            } else {
+                "⚠️ ${res.errorMessage ?: "تعذر المزامنة الفورية"}"
+            }
+            onComplete(res)
+        }
+    }
+
+    fun inspectHotspotPortalAutomation(
+        router: RouterEntity?,
+        onComplete: (AlamerRouterScriptSnapshot) -> Unit
+    ) {
+        val target = router ?: activeRouter.value ?: allRouters.value.firstOrNull()
+        if (target == null) {
+            onComplete(AlamerRouterScriptSnapshot(isSuccess = false, errorMessage = "يرجى اختيار راوتر أولاً"))
+            return
+        }
+        viewModelScope.launch {
+            onComplete(repository.inspectHotspotPortalAutomation(target))
+        }
+    }
+
+    fun installAlamerV10OnRouter(
+        router: RouterEntity?,
+        speedTiers: List<com.example.ui.screens.PortalSpeedTier>,
+        playDomains: List<String>,
+        attachProfileNames: List<String>,
+        onComplete: (MikroTikResponse) -> Unit
+    ) {
+        val target = router ?: activeRouter.value ?: allRouters.value.firstOrNull()
+        if (target == null) {
+            val err = MikroTikResponse(isSuccess = false, errorMessage = "يرجى اختيار راوتر أولاً")
+            snackbarMessage.value = err.errorMessage
+            onComplete(err)
+            return
+        }
+        viewModelScope.launch {
+            val res = repository.installAlamerV10OnRouter(target, speedTiers, playDomains, attachProfileNames)
+            snackbarMessage.value = if (res.isSuccess) {
+                "⚡ تم تثبيت نظام السرعات وحظر التحديثات في [${target.name}] بنجاح ✓"
+            } else {
+                "⚠️ ${res.errorMessage ?: "تعذر تثبيت السكربت"}"
+            }
+            onComplete(res)
+        }
+    }
+
+    fun uninstallAlamerV10FromRouter(
+        router: RouterEntity?,
+        onComplete: (MikroTikResponse) -> Unit
+    ) {
+        val target = router ?: activeRouter.value ?: allRouters.value.firstOrNull()
+        if (target == null) {
+            onComplete(MikroTikResponse(isSuccess = false, errorMessage = "يرجى اختيار راوتر أولاً"))
+            return
+        }
+        viewModelScope.launch {
+            val res = repository.uninstallAlamerV10FromRouter(target)
+            snackbarMessage.value = if (res.isSuccess) {
+                "تمت إزالة قواعد وسكربت ALAMER-V10 من الراوتر ✓"
+            } else {
+                "⚠️ ${res.errorMessage ?: "تعذر الإزالة"}"
+            }
+            onComplete(res)
+        }
+    }
+
+    fun setHotspotLiveTvFreeAccess(
+        router: RouterEntity?,
+        enableFree: Boolean,
+        hosts: List<String>,
+        onComplete: (MikroTikResponse) -> Unit
+    ) {
+        val target = router ?: activeRouter.value ?: allRouters.value.firstOrNull()
+        if (target == null) {
+            val err = MikroTikResponse(isSuccess = false, errorMessage = "يرجى اختيار راوتر أولاً")
+            snackbarMessage.value = err.errorMessage
+            onComplete(err)
+            return
+        }
+        viewModelScope.launch {
+            val res = repository.setHotspotLiveTvFreeAccess(target, enableFree, hosts)
+            snackbarMessage.value = if (res.isSuccess) {
+                if (enableFree) {
+                    "📺 تم تفعيل البث المباشر مجاناً بدون خصم من الكرت (Walled Garden) ✓"
+                } else {
+                    "🔒 تم إرجاع البث المباشر ليخصم من رصيد الكرت بشكل طبيعي ✓"
+                }
+            } else {
+                "⚠️ ${res.errorMessage ?: "تعذر تحديث وضع البث المباشر"}"
+            }
+            onComplete(res)
+        }
+    }
+
+    fun setHotspotChatBridgeWalledGarden(
+        router: RouterEntity?,
+        enable: Boolean,
+        extraHost: String = "",
+        onComplete: (MikroTikResponse) -> Unit
+    ) {
+        val target = router ?: activeRouter.value ?: allRouters.value.firstOrNull()
+        if (target == null) {
+            onComplete(MikroTikResponse(isSuccess = false, errorMessage = "يرجى اختيار راوتر أولاً"))
+            return
+        }
+        viewModelScope.launch {
+            val res = repository.setHotspotChatBridgeWalledGarden(target, enable, extraHost)
+            snackbarMessage.value = if (res.isSuccess) {
+                if (enable) "💬 تم السماح لرسائل تلغرام قبل تسجيل الدخول (Walled Garden) ✓"
+                else "تمت إزالة استثناء جسر المراسلة من الراوتر ✓"
+            } else {
+                "⚠️ ${res.errorMessage ?: "تعذر التحديث"}"
+            }
+            onComplete(res)
+        }
+    }
+
+    fun getDecryptedSavedTelegramCredentials(): Pair<String, String> {
+        val basic = telegramConfig.value
+        val adv = advancedTelegramConfig.value
+        val tok = when {
+            !basic?.botToken.isNullOrBlank() -> repository.decryptSecret(basic!!.botToken)
+            !adv?.botToken.isNullOrBlank() -> repository.decryptSecret(adv!!.botToken)
+            else -> ""
+        }
+        val cid = basic?.chatId?.takeIf { it.isNotBlank() } ?: adv?.chatId ?: ""
+        return tok to cid
+    }
+
+    fun fetchPortalTelegramUpdates(
+        token: String,
+        onComplete: (List<TelegramIncomingUpdate>) -> Unit
+    ) {
+        if (token.isBlank()) {
+            onComplete(emptyList())
+            return
+        }
+        viewModelScope.launch {
+            onComplete(repository.fetchPortalTelegramUpdates(token))
+        }
+    }
+
+    fun sendPortalTelegramReply(
+        token: String,
+        chatId: String,
+        text: String,
+        onComplete: (Boolean, String?) -> Unit = { _, _ -> }
+    ) {
+        viewModelScope.launch {
+            val (ok, err) = repository.sendPortalTelegramMessage(token, chatId, text)
+            if (!ok) {
+                snackbarMessage.value = "⚠️ تعذر الإرسال لتلغرام: ${err ?: ""}"
+            }
+            onComplete(ok, err)
+        }
+    }
+
     fun executeSpecialToolCommand(router: RouterEntity?, rawCommand: String, onComplete: (MikroTikResponse) -> Unit) {
         val target = router ?: activeRouter.value ?: allRouters.value.firstOrNull()
         if (target == null) {

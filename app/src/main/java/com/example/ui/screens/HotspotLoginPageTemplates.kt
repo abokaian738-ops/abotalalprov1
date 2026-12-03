@@ -38,11 +38,13 @@ data class HotspotPageBundleInfo(
     val name: String,
     val dir: File,
     val isBuiltIn: Boolean,
+    val isPrimaryPortal: Boolean,
     val fileCount: Int,
     val description: String
 )
 
 object HotspotLoginPageManager {
+    const val PRIMARY_PORTAL_ID = "alamer_v10_pro"
     private const val ROOT_FOLDER = "hotspot_login_pages"
     private const val META_FILE = ".abotalal_meta.json"
     private const val CUSTOM_MARKER_START = "<!-- ABOTALAL_CUSTOM_START -->"
@@ -51,23 +53,52 @@ object HotspotLoginPageManager {
     fun rootDir(context: Context): File =
         File(context.filesDir, ROOT_FOLDER).apply { mkdirs() }
 
+    fun isAlamerBundle(dir: File): Boolean =
+        dir.name == PRIMARY_PORTAL_ID ||
+            File(dir, "portal_runtime.js").exists() ||
+            File(dir, "ABOTALALTV4.html").exists() ||
+            File(dir, "ALAMER-V10.rsc").exists()
+
     fun ensureBuiltInTemplates(context: Context) {
         val root = rootDir(context)
+
+        // 1. Primary default portal: ALAMER V10 + Live TV (ABOTALALTV4.html)
+        val primaryDir = File(root, PRIMARY_PORTAL_ID)
+        val primaryLogin = File(primaryDir, "login.html")
+        val primaryRuntime = File(primaryDir, "portal_runtime.js")
+        if (!primaryDir.exists() || !primaryLogin.exists() || !primaryRuntime.exists()) {
+            primaryDir.mkdirs()
+            if (!primaryLogin.exists()) {
+                HotspotPortalEngine.copyAlamerAssetsToDir(context, primaryDir)
+            }
+            val cfg = HotspotPortalEngine.loadPortalConfig(primaryDir)
+            HotspotPortalEngine.applyConfigToAlamerBundle(context, primaryDir, cfg)
+            saveMeta(
+                dir = primaryDir,
+                name = "بوابة الشبكة الرئيسية + البث المباشر",
+                isBuiltIn = true,
+                desc = "البوابة الكاملة المتكاملة (12 صفحة + بث مباشر + سكربت السرعات)",
+                config = HotspotLoginCustomizationConfig(
+                    networkTitle = cfg.networkName,
+                    supportPhone = cfg.phoneChip,
+                    whatsappNumber = cfg.whatsappNumber,
+                    primaryHex = cfg.primaryHex,
+                    accentHex = cfg.accentHex
+                )
+            )
+        }
+
+        // 2. Lightweight backup built-in templates
         val builtIns = listOf(
             Triple(
                 "abotalal_royal_pro",
-                "أبو طلال الملكي برو (أزرق وأحمر)",
+                "قالب سريع مبسط (أزرق وأحمر)",
                 HotspotLoginCustomizationConfig(primaryHex = "#0A2E8A", accentHex = "#D90429", isDarkTemplate = false)
             ),
             Triple(
                 "abotalal_dark_neon",
-                "أبو طلال الليلي الاحترافي (داكن)",
+                "قالب ليلي مبسط (داكن)",
                 HotspotLoginCustomizationConfig(primaryHex = "#0F172A", accentHex = "#3B82F6", isDarkTemplate = true)
-            ),
-            Triple(
-                "abotalal_classic_clean",
-                "أبو طلال السريع الخفيف",
-                HotspotLoginCustomizationConfig(primaryHex = "#1E3A8A", accentHex = "#10B981", isDarkTemplate = false, showPackagesTable = false)
             )
         )
         builtIns.forEach { (id, title, defaultCfg) ->
@@ -75,7 +106,7 @@ object HotspotLoginPageManager {
             val loginFile = File(dir, "login.html")
             if (!dir.exists() || !loginFile.exists()) {
                 dir.mkdirs()
-                saveMeta(dir, title, isBuiltIn = true, desc = "قالب مدمج متوافق مع RouterOS 6 & 7", config = defaultCfg)
+                saveMeta(dir, title, isBuiltIn = true, desc = "قالب احتياطي خفيف", config = defaultCfg)
                 writeFullBuiltInTemplate(context, dir, defaultCfg, emptyList())
             }
         }
@@ -89,17 +120,24 @@ object HotspotLoginPageManager {
             val meta = readMetaJson(dir)
             val filesCount = dir.walkTopDown().count { it.isFile && !it.name.startsWith(".") }
             val builtIn = meta.optBoolean("isBuiltIn", false)
+            val isPrimary = isAlamerBundle(dir)
             val displayName = meta.optString("name", dir.name)
-            val desc = meta.optString("description", if (builtIn) "قالب مدمج" else "صفحة دخول مخصصة")
+            val desc = meta.optString("description", if (isPrimary) "البوابة الكاملة" else "صفحة دخول مخصصة")
             HotspotPageBundleInfo(
                 id = dir.name,
                 name = displayName,
                 dir = dir,
                 isBuiltIn = builtIn,
+                isPrimaryPortal = isPrimary,
                 fileCount = filesCount,
                 description = desc
             )
-        }.sortedWith(compareByDescending<HotspotPageBundleInfo> { it.isBuiltIn }.thenBy { it.name })
+        }.sortedWith(
+            compareByDescending<HotspotPageBundleInfo> { it.id == PRIMARY_PORTAL_ID }
+                .thenByDescending { it.isPrimaryPortal }
+                .thenByDescending { it.isBuiltIn }
+                .thenBy { it.name }
+        )
     }
 
     fun listBundleFiles(dir: File): List<File> {
@@ -115,23 +153,58 @@ object HotspotLoginPageManager {
     private fun fileSortPriority(name: String): Int = when (name.lowercase()) {
         "login.html" -> 0
         "status.html" -> 1
-        "logout.html" -> 2
-        "alogin.html" -> 3
-        "error.html" -> 4
-        "style.css" -> 5
-        "md5.js" -> 6
-        else -> 10
+        "error.html" -> 2
+        "prices.html" -> 3
+        "services.html" -> 4
+        "points.html" -> 5
+        "contact.html" -> 6
+        "app.html" -> 7
+        "quran.html" -> 8
+        "abotalaltv4.html" -> 9
+        "alogin.html" -> 10
+        "logout.html" -> 11
+        "redirect.html" -> 12
+        "style.css" -> 13
+        "portal_extra.css" -> 14
+        "portal_runtime.js" -> 15
+        "portal_live.json" -> 16
+        "alamer-v10.rsc" -> 17
+        "install-ar.txt" -> 18
+        else -> 25
     }
 
     fun resetBuiltInTemplate(context: Context, dir: File, profiles: List<HotspotProfileEntity>): Boolean {
+        if (dir.name == PRIMARY_PORTAL_ID) {
+            dir.deleteRecursively()
+            dir.mkdirs()
+            HotspotPortalEngine.copyAlamerAssetsToDir(context, dir)
+            val parsedTv = File(dir, "ABOTALALTV4.html").takeIf { it.exists() }?.let {
+                HotspotPortalTvParser.parseFromHtml(it.readText(Charsets.UTF_8))
+            } ?: PortalLiveTvConfig()
+            val freshCfg = HotspotPortalConfig(liveTv = parsedTv)
+            HotspotPortalEngine.applyConfigToAlamerBundle(context, dir, freshCfg, profiles)
+            saveMeta(
+                dir = dir,
+                name = "بوابة الشبكة الرئيسية + البث المباشر",
+                isBuiltIn = true,
+                desc = "البوابة الكاملة المتكاملة (12 صفحة + بث مباشر + سكربت السرعات)",
+                config = HotspotLoginCustomizationConfig(
+                    networkTitle = freshCfg.networkName,
+                    supportPhone = freshCfg.phoneChip,
+                    whatsappNumber = freshCfg.whatsappNumber,
+                    primaryHex = freshCfg.primaryHex,
+                    accentHex = freshCfg.accentHex
+                )
+            )
+            return true
+        }
         val defaultCfg = when (dir.name) {
             "abotalal_dark_neon" -> HotspotLoginCustomizationConfig(primaryHex = "#0F172A", accentHex = "#3B82F6", isDarkTemplate = true)
-            "abotalal_classic_clean" -> HotspotLoginCustomizationConfig(primaryHex = "#1E3A8A", accentHex = "#10B981", isDarkTemplate = false, showPackagesTable = false)
             else -> HotspotLoginCustomizationConfig(primaryHex = "#0A2E8A", accentHex = "#D90429", isDarkTemplate = false)
         }
         val meta = readMetaJson(dir)
         val title = meta.optString("name", dir.name)
-        saveMeta(dir, title, true, "قالب مدمج متوافق مع RouterOS 6 & 7", defaultCfg)
+        saveMeta(dir, title, true, "قالب احتياطي خفيف", defaultCfg)
         writeFullBuiltInTemplate(context, dir, defaultCfg, profiles)
         return true
     }
@@ -139,33 +212,42 @@ object HotspotLoginPageManager {
     fun duplicateBundle(context: Context, sourceDir: File, newName: String): HotspotPageBundleInfo {
         val id = "custom_${System.currentTimeMillis()}"
         val dest = File(rootDir(context), id).apply { mkdirs() }
-        sourceDir.walkTopDown().filter { it.isFile && !it.name.startsWith(".") }.forEach { f ->
+        sourceDir.walkTopDown().filter { it.isFile && (!it.name.startsWith(".") || it.name == ".abotalal_portal_config.json") }.forEach { f ->
             val rel = f.relativeTo(sourceDir).path
             val target = File(dest, rel)
             target.parentFile?.mkdirs()
             f.copyTo(target, overwrite = true)
         }
         val cfg = loadConfig(sourceDir)
-        saveMeta(dest, newName.ifBlank { "نسخة مخصصة" }, isBuiltIn = false, desc = "نسخة معدلة محلياً", config = cfg)
-        return HotspotPageBundleInfo(id, newName.ifBlank { "نسخة مخصصة" }, dest, false, listBundleFiles(dest).size, "نسخة معدلة محلياً")
+        val cleanName = newName.ifBlank { "نسخة مخصصة" }
+        saveMeta(dest, cleanName, isBuiltIn = false, desc = "نسخة معدلة محلياً", config = cfg)
+        return HotspotPageBundleInfo(
+            id = id,
+            name = cleanName,
+            dir = dest,
+            isBuiltIn = false,
+            isPrimaryPortal = isAlamerBundle(dest),
+            fileCount = listBundleFiles(dest).size,
+            description = "نسخة معدلة محلياً"
+        )
     }
 
     fun deleteBundle(dir: File): Boolean {
         val meta = readMetaJson(dir)
-        if (meta.optBoolean("isBuiltIn", false)) return false
+        if (meta.optBoolean("isBuiltIn", false) || dir.name == PRIMARY_PORTAL_ID) return false
         return dir.deleteRecursively()
     }
 
     fun loadConfig(dir: File): HotspotLoginCustomizationConfig {
         val cfgObj = readMetaJson(dir).optJSONObject("config") ?: return HotspotLoginCustomizationConfig()
         return HotspotLoginCustomizationConfig(
-            networkTitle = cfgObj.optString("networkTitle", "شبكة أبو طلال اللاسلكية"),
+            networkTitle = cfgObj.optString("networkTitle", "شبكة الأمير نت"),
             welcomeSubtitle = cfgObj.optString("welcomeSubtitle", "أدخل رمز الكرت للاتصال بالإنترنت فائق السرعة"),
-            supportPhone = cfgObj.optString("supportPhone", "777000000"),
-            whatsappNumber = cfgObj.optString("whatsappNumber", "967777000000"),
+            supportPhone = cfgObj.optString("supportPhone", "774105383"),
+            whatsappNumber = cfgObj.optString("whatsappNumber", "967774105383"),
             announcementText = cfgObj.optString("announcementText", "سرعات عالية وثبات على مدار الساعة"),
-            primaryHex = cfgObj.optString("primaryHex", "#0A2E8A"),
-            accentHex = cfgObj.optString("accentHex", "#D90429"),
+            primaryHex = cfgObj.optString("primaryHex", "#174bb7"),
+            accentHex = cfgObj.optString("accentHex", "#e21c2a"),
             isDarkTemplate = cfgObj.optBoolean("isDarkTemplate", false),
             showAnnouncementBar = cfgObj.optBoolean("showAnnouncementBar", true),
             showPackagesTable = cfgObj.optBoolean("showPackagesTable", true),
@@ -189,10 +271,7 @@ object HotspotLoginPageManager {
         val desc = meta.optString("description", if (isBuiltIn) "قالب مدمج" else "مجلد مستورد ومخصص")
         saveMeta(dir, name, isBuiltIn, desc, config)
 
-        if (config.includeAppLogo) {
-            copyAppLogoToDir(context, dir)
-        }
-
+        if (config.includeAppLogo) copyAppLogoToDir(context, dir)
         val loginFile = File(dir, "login.html")
         val existingHtml = if (loginFile.exists()) loginFile.readText(Charsets.UTF_8) else ""
         if (isBuiltIn || existingHtml.contains("data-abotalal-template=\"true\"")) {
@@ -200,13 +279,10 @@ object HotspotLoginPageManager {
         } else if (existingHtml.isNotBlank()) {
             val cleaned = stripCustomBlock(existingHtml)
             val widgetHtml = buildInjectedExternalWidget(config, profiles)
-            val updated = when {
-                cleaned.contains("</body>", ignoreCase = true) -> {
-                    val idx = cleaned.lastIndexOf("</body>", ignoreCase = true)
-                    cleaned.substring(0, idx) + "\n$widgetHtml\n" + cleaned.substring(idx)
-                }
-                else -> "$cleaned\n$widgetHtml"
-            }
+            val updated = if (cleaned.contains("</body>", ignoreCase = true)) {
+                val idx = cleaned.lastIndexOf("</body>", ignoreCase = true)
+                cleaned.substring(0, idx) + "\n$widgetHtml\n" + cleaned.substring(idx)
+            } else "$cleaned\n$widgetHtml"
             loginFile.writeText(updated, Charsets.UTF_8)
         } else {
             writeFullBuiltInTemplate(context, dir, config, profiles)
@@ -216,23 +292,15 @@ object HotspotLoginPageManager {
     private fun stripCustomBlock(html: String): String {
         val start = html.indexOf(CUSTOM_MARKER_START)
         val end = html.indexOf(CUSTOM_MARKER_END)
-        if (start >= 0 && end > start) {
-            return html.removeRange(start, end + CUSTOM_MARKER_END.length).trim()
-        }
-        return html
+        return if (start >= 0 && end > start) html.removeRange(start, end + CUSTOM_MARKER_END.length).trim() else html
     }
 
     fun importZipToHotspotBundle(context: Context, zipUri: Uri): Result<HotspotPageBundleInfo> = runCatching {
-        val rawName = resolveDisplayName(context, zipUri)
-            ?.substringBeforeLast('.')
-            ?.trim()
-            ?.takeIf { it.isNotBlank() }
+        val rawName = resolveDisplayName(context, zipUri)?.substringBeforeLast('.')?.trim()?.takeIf { it.isNotBlank() }
             ?: "صفحة_مستوردة_${System.currentTimeMillis() % 10000}"
-
         val bundleId = "zip_${System.currentTimeMillis()}"
         val destDir = File(rootDir(context), bundleId).apply { mkdirs() }
         val canonicalRoot = destDir.canonicalPath + File.separator
-
         var extractedCount = 0
         context.contentResolver.openInputStream(zipUri)?.use { rawIn ->
             ZipInputStream(BufferedInputStream(rawIn)).use { zis ->
@@ -245,9 +313,7 @@ object HotspotLoginPageManager {
                         if (!outCanonical.startsWith(canonicalRoot) && outCanonical != destDir.canonicalPath) {
                             throw SecurityException("مسار غير آمن داخل الملف المضغوط: $entryName")
                         }
-                        if (entry.isDirectory) {
-                            outFile.mkdirs()
-                        } else {
+                        if (entry.isDirectory) outFile.mkdirs() else {
                             outFile.parentFile?.mkdirs()
                             FileOutputStream(outFile).use { fos -> zis.copyTo(fos) }
                             extractedCount++
@@ -258,13 +324,10 @@ object HotspotLoginPageManager {
                 }
             }
         } ?: error("تعذر فتح الملف المضغوط")
-
         if (extractedCount == 0) {
             destDir.deleteRecursively()
             error("الملف المضغوط فارغ ولا يحتوي على ملفات")
         }
-
-        // Flatten single wrapper directory if zip was packed inside a folder (e.g., hotspot/login.html)
         val topChildren = destDir.listFiles()?.filter { !it.name.startsWith(".") } ?: emptyList()
         if (topChildren.size == 1 && topChildren.first().isDirectory) {
             val inner = topChildren.first()
@@ -277,10 +340,9 @@ object HotspotLoginPageManager {
             }
             inner.deleteRecursively()
         }
-
         val finalCount = listBundleFiles(destDir).size
         saveMeta(destDir, rawName, isBuiltIn = false, desc = "مجلد مستورد من ZIP ($finalCount ملف)", config = HotspotLoginCustomizationConfig(networkTitle = rawName))
-        HotspotPageBundleInfo(bundleId, rawName, destDir, false, finalCount, "مجلد مستورد من ZIP ($finalCount ملف)")
+        HotspotPageBundleInfo(bundleId, rawName, destDir, false, isAlamerBundle(destDir), finalCount, "مجلد مستورد من ZIP ($finalCount ملف)")
     }
 
     fun importFilesIntoBundle(context: Context, uris: List<Uri>, targetDir: File): Result<Int> = runCatching {
@@ -289,8 +351,7 @@ object HotspotLoginPageManager {
         uris.forEach { uri ->
             val name = resolveDisplayName(context, uri)?.substringAfterLast('/')?.substringAfterLast('\\')
                 ?: "file_${System.currentTimeMillis()}.html"
-            val safeName = name.replace("..", "_").ifBlank { "page.html" }
-            val dest = File(targetDir, safeName)
+            val dest = File(targetDir, name.replace("..", "_").ifBlank { "page.html" })
             context.contentResolver.openInputStream(uri)?.use { input ->
                 FileOutputStream(dest).use { out -> input.copyTo(out) }
                 count++
@@ -316,7 +377,7 @@ object HotspotLoginPageManager {
         count
     }
 
-    fun buildWebViewPreviewHtml(dir: File, fileName: String): String {
+    fun buildWebViewPreviewHtml(dir: File, fileName: String, simulatedError: String = ""): String {
         val target = listBundleFiles(dir).firstOrNull {
             it.relativeTo(dir).path.replace('\\', '/').equals(fileName, ignoreCase = true) ||
                 it.name.equals(fileName, ignoreCase = true)
@@ -325,16 +386,28 @@ object HotspotLoginPageManager {
 
         var html = target.readText(Charsets.UTF_8)
         val isErrorPage = target.name.contains("error", ignoreCase = true)
-        val sampleError = if (isErrorPage) "الرصيد غير كافٍ أو اسم المستخدم غير صحيح" else ""
+        val sampleError = when {
+            simulatedError.isNotBlank() -> simulatedError
+            isErrorPage -> "user already logged in - simultaneous session limit reached"
+            else -> ""
+        }
 
-        // Evaluate common MikroTik conditional blocks cleanly for preview
         html = html.replace(Regex("""\$\(if\s+error\)(.*?)(?:\$\(else\)(.*?))?\$\(endif\)""", RegexOption.DOT_MATCHES_ALL)) { m ->
             if (sampleError.isNotBlank()) m.groupValues[1] else m.groupValues[2]
+        }
+        html = html.replace(Regex("""\$\(if\s+dialup-error\)(.*?)(?:\$\(else\)(.*?))?\$\(endif\)""", RegexOption.DOT_MATCHES_ALL)) { m ->
+            if (sampleError.isNotBlank() && sampleError.contains("radius", true)) m.groupValues[1] else m.groupValues[2]
         }
         html = html.replace(Regex("""\$\(if\s+trial\s*==\s*['"]yes['"]\)(.*?)(?:\$\(else\)(.*?))?\$\(endif\)""", RegexOption.DOT_MATCHES_ALL)) { m ->
             m.groupValues[1]
         }
         html = html.replace(Regex("""\$\(if\s+chap-id\)(.*?)(?:\$\(else\)(.*?))?\$\(endif\)""", RegexOption.DOT_MATCHES_ALL)) { m ->
+            m.groupValues[1]
+        }
+        html = html.replace(Regex("""\$\(if\s+remain-bytes-total\)(.*?)(?:\$\(else\)(.*?))?\$\(endif\)""", RegexOption.DOT_MATCHES_ALL)) { m ->
+            m.groupValues[1]
+        }
+        html = html.replace(Regex("""\$\(if\s+session-time-left\)(.*?)(?:\$\(else\)(.*?))?\$\(endif\)""", RegexOption.DOT_MATCHES_ALL)) { m ->
             m.groupValues[1]
         }
         html = html.replace(Regex("""\$\(if\s+[^)]+\)"""), "")
@@ -352,6 +425,7 @@ object HotspotLoginPageManager {
             "$(bytes-out-nice)" to "28.4 MiB",
             "$(remain-bytes-total-nice)" to "850.0 MiB",
             "$(refresh-timeout)" to "1m",
+            "$(refresh-timeout-secs)" to "60",
             "$(hostname)" to "hotspot.abotalal.net",
             "$(identity)" to "ABOTALAL-CORE",
             "$(link-orig)" to "#",
@@ -360,9 +434,11 @@ object HotspotLoginPageManager {
             "$(link-login)" to "login.html",
             "$(link-logout)" to "logout.html",
             "$(link-status)" to "status.html",
+            "$(link-redirect)" to "status.html",
             "$(chap-id)" to "0x1A",
             "$(chap-challenge)" to "0x9F",
             "$(error)" to sampleError,
+            "$(dialup-error)" to sampleError,
             "$(popup)" to "false",
             "$(advert-pending)" to "no",
             "$(logged-in)" to "yes"
@@ -453,16 +529,13 @@ object HotspotLoginPageManager {
             .err{background:#FEE2E2;color:#B91C1C;border:1px solid #FCA5A5;padding:10px;border-radius:10px;font-size:13px;margin-bottom:12px;text-align:center;font-weight:700}
             label{display:block;font-size:12px;font-weight:700;color:$subClr;margin-bottom:6px}
             input[type=text],input[type=password]{width:100%;padding:13px 14px;border-radius:12px;border:1.5px solid $borderClr;background:$inputBg;color:$textClr;font-size:15px;margin-bottom:12px;outline:none;text-align:center}
-            input:focus{border-color:${cfg.primaryHex}}
             .btn{width:100%;padding:13px;border:none;border-radius:12px;background:${cfg.primaryHex};color:#fff;font-size:15px;font-weight:700;cursor:pointer;margin-top:4px;display:block;text-align:center;text-decoration:none}
-            .btn-trial{background:#10B981;margin-top:8px}
-            .btn-wa{background:#16A34A;margin-top:8px}
+            .btn-trial{background:#10B981;margin-top:8px}.btn-wa{background:#16A34A;margin-top:8px}
             .pkg-box{margin-top:16px;border-top:1px solid $borderClr;padding-top:14px}
             .pkg-title{font-size:13px;font-weight:700;margin-bottom:8px;color:${if (cfg.isDarkTemplate) "#60A5FA" else cfg.primaryHex}}
             .pkg-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
             .pkg-item{background:$inputBg;border:1px solid $borderClr;border-radius:12px;padding:10px;text-align:center}
-            .pkg-name{font-size:12px;font-weight:700}
-            .pkg-meta{font-size:11px;color:$subClr;margin-top:3px}
+            .pkg-name{font-size:12px;font-weight:700}.pkg-meta{font-size:11px;color:$subClr;margin-top:3px}
             .stat-row{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid $borderClr;font-size:13px}
             .foot{text-align:center;font-size:12px;color:$subClr;margin-top:14px}
         """.trimIndent()
@@ -480,155 +553,57 @@ object HotspotLoginPageManager {
         val waClean = cfg.whatsappNumber.filter { it.isDigit() }
         val waTag = if (cfg.showWhatsappBtn && waClean.isNotBlank()) """<a class="btn btn-wa" href="https://wa.me/$waClean" target="_blank">تواصل واتساب للدعم وشراء الكروت</a>""" else ""
         val phoneFoot = if (cfg.showSupportPhone && cfg.supportPhone.isNotBlank()) """<div class="foot">خدمة العملاء: ${escapeHtml(cfg.supportPhone)} • نظام أبو طلال برو</div>""" else """<div class="foot">نظام أبو طلال برو</div>"""
-        val rememberScript = if (cfg.showRememberCard) """
-            try{var u=document.getElementById('uname');var sv=localStorage.getItem('abotalal_card');if(sv&&!u.value)u.value=sv;}catch(e){}
-        """.trimIndent() else ""
+        val rememberScript = if (cfg.showRememberCard) "try{var u=document.getElementById('uname');var sv=localStorage.getItem('abotalal_card');if(sv&&!u.value)u.value=sv;}catch(e){}" else ""
         val saveOnSubmit = if (cfg.showRememberCard) "try{localStorage.setItem('abotalal_card',document.login.username.value);}catch(e){}" else ""
 
-        val loginHtml = """
-            <!DOCTYPE html>
-            <html lang="ar" dir="rtl" data-abotalal-template="true">
-            <head>
-            <meta charset="utf-8">
-            <meta name="viewport" content="width=device-width,initial-scale=1">
-            <title>${escapeHtml(cfg.networkTitle)}</title>
-            <link rel="stylesheet" href="style.css">
-            </head>
-            <body>
-            <div class="wrap">
-              $bannerTag
-              <div class="card">
-                <div class="hero">
-                  $logoTag
-                  <h1>${escapeHtml(cfg.networkTitle)}</h1>
-                  <p>${escapeHtml(cfg.welcomeSubtitle)}</p>
-                </div>
-                <div class="body">
-                  $(if error)<div class="err">$(error)</div>$(endif)
-                  $(if chap-id)
-                  <form name="sendin" action="$(link-login-only)" method="post" style="display:none">
-                    <input type="hidden" name="username" />
-                    <input type="hidden" name="password" />
-                    <input type="hidden" name="dst" value="$(link-orig)" />
-                    <input type="hidden" name="popup" value="true" />
-                  </form>
-                  <script src="md5.js"></script>
-                  <script>
-                  function doLogin(){
-                    $saveOnSubmit
-                    document.sendin.username.value=document.login.username.value;
-                    var p=document.login.password.value||document.login.username.value;
-                    document.sendin.password.value=hexMD5('$(chap-id)'+p+'$(chap-challenge)');
-                    document.sendin.submit();
-                    return false;
-                  }
-                  </script>
-                  $(endif)
-                  <form name="login" action="$(link-login-only)" method="post" $(if chap-id)onSubmit="return doLogin()"$(endif)>
-                    <input type="hidden" name="dst" value="$(link-orig)" />
-                    <input type="hidden" name="popup" value="true" />
-                    <label for="uname">رقم الكرت / اسم المستخدم</label>
-                    <input id="uname" name="username" type="text" value="$(username)" placeholder="أدخل رمز الكرت هنا" autocomplete="username" required />
-                    <label for="upass">كلمة المرور (اتركها فارغة إن كان بدون كلمة مرور)</label>
-                    <input id="upass" name="password" type="password" placeholder="••••••" autocomplete="current-password" />
-                    <button type="submit" class="btn">تسجيل الدخول الآن</button>
-                  </form>
-                  $trialTag
-                  $waTag
-                  $pkgSection
-                  $phoneFoot
-                </div>
-              </div>
-            </div>
-            <script>$rememberScript</script>
-            </body>
-            </html>
-        """.trimIndent()
-        File(dir, "login.html").writeText(loginHtml, Charsets.UTF_8)
+        File(dir, "login.html").writeText("""
+            <!DOCTYPE html><html lang="ar" dir="rtl" data-abotalal-template="true"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+            <title>${escapeHtml(cfg.networkTitle)}</title><link rel="stylesheet" href="style.css"></head><body>
+            <div class="wrap">$bannerTag<div class="card"><div class="hero">$logoTag<h1>${escapeHtml(cfg.networkTitle)}</h1><p>${escapeHtml(cfg.welcomeSubtitle)}</p></div>
+            <div class="body">$(if error)<div class="err">$(error)</div>$(endif)
+            $(if chap-id)<form name="sendin" action="$(link-login-only)" method="post" style="display:none"><input type="hidden" name="username"/><input type="hidden" name="password"/><input type="hidden" name="dst" value="$(link-orig)"/><input type="hidden" name="popup" value="true"/></form>
+            <script src="md5.js"></script><script>function doLogin(){$saveOnSubmit;document.sendin.username.value=document.login.username.value;var p=document.login.password.value||document.login.username.value;document.sendin.password.value=hexMD5('$(chap-id)'+p+'$(chap-challenge)');document.sendin.submit();return false;}</script>$(endif)
+            <form name="login" action="$(link-login-only)" method="post" $(if chap-id)onSubmit="return doLogin()"$(endif)>
+            <input type="hidden" name="dst" value="$(link-orig)"/><input type="hidden" name="popup" value="true"/>
+            <label for="uname">رقم الكرت</label><input id="uname" name="username" type="text" value="$(username)" placeholder="أدخل رمز الكرت" required/>
+            <label for="upass">كلمة المرور</label><input id="upass" name="password" type="password" placeholder="••••••"/>
+            <button type="submit" class="btn">تسجيل الدخول</button></form>$trialTag$waTag$pkgSection$phoneFoot</div></div></div>
+            <script>$rememberScript</script></body></html>
+        """.trimIndent(), Charsets.UTF_8)
 
-        val statusHtml = """
-            <!DOCTYPE html>
-            <html lang="ar" dir="rtl">
-            <head>
-            <meta charset="utf-8">
-            <meta name="viewport" content="width=device-width,initial-scale=1">
+        File(dir, "status.html").writeText("""
+            <!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
             $(if refresh-timeout)<meta http-equiv="refresh" content="$(refresh-timeout-secs)">$(endif)
-            <title>حالة الاتصال - ${escapeHtml(cfg.networkTitle)}</title>
-            <link rel="stylesheet" href="style.css">
-            </head>
-            <body>
-            <div class="wrap"><div class="card">
-              <div class="hero">$logoTag<h1>مرحباً $(username)</h1><p>تم الاتصال بنجاح في ${escapeHtml(cfg.networkTitle)}</p></div>
-              <div class="body">
-                <div class="stat-row"><span>عنوان IP</span><strong>$(ip)</strong></div>
-                <div class="stat-row"><span>الوقت المستهلك</span><strong>$(uptime)</strong></div>
-                <div class="stat-row"><span>الوقت المتبقي</span><strong>$(session-time-left)</strong></div>
-                <div class="stat-row"><span>التحميل / الرفع</span><strong>$(bytes-in-nice) / $(bytes-out-nice)</strong></div>
-                <div class="stat-row"><span>الرصيد المتبقي</span><strong>$(remain-bytes-total-nice)</strong></div>
-                <form action="$(link-logout)" name="logout" method="post" style="margin-top:14px">
-                  <button type="submit" class="btn" style="background:${cfg.accentHex}">تسجيل الخروج</button>
-                </form>
-                $phoneFoot
-              </div>
-            </div></div>
-            </body>
-            </html>
-        """.trimIndent()
-        File(dir, "status.html").writeText(statusHtml, Charsets.UTF_8)
+            <title>حالة الاتصال</title><link rel="stylesheet" href="style.css"></head><body><div class="wrap"><div class="card">
+            <div class="hero">$logoTag<h1>مرحباً $(username)</h1><p>متصل في ${escapeHtml(cfg.networkTitle)}</p></div><div class="body">
+            <div class="stat-row"><span>IP</span><strong>$(ip)</strong></div><div class="stat-row"><span>المستهلك</span><strong>$(uptime)</strong></div>
+            <div class="stat-row"><span>المتبقي</span><strong>$(session-time-left)</strong></div><div class="stat-row"><span>الرصيد</span><strong>$(remain-bytes-total-nice)</strong></div>
+            <form action="$(link-logout)" method="post" style="margin-top:14px"><button type="submit" class="btn" style="background:${cfg.accentHex}">تسجيل الخروج</button></form>
+            $phoneFoot</div></div></div></body></html>
+        """.trimIndent(), Charsets.UTF_8)
 
-        val logoutHtml = """
-            <!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-            <title>تم تسجيل الخروج</title><link rel="stylesheet" href="style.css"></head>
-            <body><div class="wrap"><div class="card">
-              <div class="hero">$logoTag<h1>تم قطع الاتصال</h1><p>${escapeHtml(cfg.networkTitle)}</p></div>
-              <div class="body">
-                <div class="stat-row"><span>الكرت</span><strong>$(username)</strong></div>
-                <div class="stat-row"><span>مدة الجلسة</span><strong>$(uptime)</strong></div>
-                <a class="btn" href="$(link-login)" style="margin-top:14px">إعادة تسجيل الدخول</a>
-              </div>
-            </div></div></body></html>
-        """.trimIndent()
-        File(dir, "logout.html").writeText(logoutHtml, Charsets.UTF_8)
+        File(dir, "logout.html").writeText("""
+            <!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>تم الخروج</title><link rel="stylesheet" href="style.css"></head>
+            <body><div class="wrap"><div class="card"><div class="hero">$logoTag<h1>تم قطع الاتصال</h1></div><div class="body"><a class="btn" href="$(link-login)">إعادة الدخول</a></div></div></div></body></html>
+        """.trimIndent(), Charsets.UTF_8)
 
-        val aloginHtml = """
-            <!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
-            <meta http-equiv="refresh" content="2; url=$(link-redirect)"><meta name="viewport" content="width=device-width,initial-scale=1">
-            <title>جاري التحويل...</title><link rel="stylesheet" href="style.css"></head>
-            <body><div class="wrap"><div class="card"><div class="hero">$logoTag<h1>تم التفعيل بنجاح</h1><p>جاري تحويلك إلى صفحة الحالة...</p></div>
-            <div class="body"><a class="btn" href="$(link-status)">الانتقال لصفحة الحالة</a></div></div></div></body></html>
-        """.trimIndent()
-        File(dir, "alogin.html").writeText(aloginHtml, Charsets.UTF_8)
+        File(dir, "alogin.html").writeText("""
+            <!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta http-equiv="refresh" content="2; url=$(link-redirect)"><title>تحويل</title><link rel="stylesheet" href="style.css"></head>
+            <body><div class="wrap"><div class="card"><div class="hero">$logoTag<h1>تم التفعيل</h1></div><div class="body"><a class="btn" href="$(link-status)">صفحة الحالة</a></div></div></div></body></html>
+        """.trimIndent(), Charsets.UTF_8)
 
-        val errorHtml = """
-            <!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-            <title>تنبيه</title><link rel="stylesheet" href="style.css"></head>
-            <body><div class="wrap"><div class="card"><div class="hero">$logoTag<h1>تعذر الاتصال</h1></div>
-            <div class="body"><div class="err">$(error)</div><a class="btn" href="$(link-login)">العودة لصفحة الدخول</a></div></div></div></body></html>
-        """.trimIndent()
-        File(dir, "error.html").writeText(errorHtml, Charsets.UTF_8)
-
-        val radvertHtml = """
-            <!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta http-equiv="refresh" content="2; url=$(link-orig)">
-            <title>إعلان الشبكة</title><link rel="stylesheet" href="style.css"></head>
-            <body><div class="wrap"><div class="card"><div class="hero">$logoTag<h1>${escapeHtml(cfg.networkTitle)}</h1></div>
-            <div class="body"><a class="btn" href="$(link-orig)">متابعة التصفح</a></div></div></div></body></html>
-        """.trimIndent()
-        File(dir, "radvert.html").writeText(radvertHtml, Charsets.UTF_8)
+        File(dir, "error.html").writeText("""
+            <!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>تنبيه</title><link rel="stylesheet" href="style.css"></head>
+            <body><div class="wrap"><div class="card"><div class="hero">$logoTag<h1>تعذر الاتصال</h1></div><div class="body"><div class="err">$(error)</div><a class="btn" href="$(link-login)">العودة للدخول</a></div></div></div></body></html>
+        """.trimIndent(), Charsets.UTF_8)
     }
 
     private fun buildPackagesHtml(profiles: List<HotspotProfileEntity>): String {
         val items = if (profiles.isNotEmpty()) {
             profiles.take(6).joinToString("") { p ->
-                val speed = p.rateLimit.ifBlank { "سرعة مفتوحة" }
-                val dur = p.sessionTimeout.ifBlank { "صلاحية مفتوحة" }
-                """<div class="pkg-item"><div class="pkg-name">${escapeHtml(p.name)}</div><div class="pkg-meta">$speed • $dur</div></div>"""
+                """<div class="pkg-item"><div class="pkg-name">${escapeHtml(p.name)}</div><div class="pkg-meta">${p.rateLimit.ifBlank { "مفتوح" }}</div></div>"""
             }
-        } else {
-            """
-            <div class="pkg-item"><div class="pkg-name">باقة اقتصادية</div><div class="pkg-meta">تصفح سريع</div></div>
-            <div class="pkg-item"><div class="pkg-name">باقة مفتوحة</div><div class="pkg-meta">جودة فائقة</div></div>
-            """.trimIndent()
-        }
+        } else """<div class="pkg-item"><div class="pkg-name">باقة مفتوحة</div><div class="pkg-meta">تصفح سريع</div></div>"""
         return """<div class="pkg-box"><div class="pkg-title">الباقات المتوفرة</div><div class="pkg-grid">$items</div></div>"""
     }
 
@@ -637,20 +612,7 @@ object HotspotLoginPageManager {
         val waClean = cfg.whatsappNumber.filter { it.isDigit() }
         val wa = if (cfg.showWhatsappBtn && waClean.isNotBlank()) """<a href="https://wa.me/$waClean" style="display:block;background:#16A34A;color:#fff;padding:10px;border-radius:10px;text-decoration:none;font-weight:700;margin-top:8px">واتساب الدعم الفني</a>""" else ""
         val ann = if (cfg.showAnnouncementBar && cfg.announcementText.isNotBlank()) """<div style="background:${cfg.accentHex};color:#fff;padding:8px 12px;border-radius:10px;font-size:13px;font-weight:700;margin-bottom:8px">${escapeHtml(cfg.announcementText)}</div>""" else ""
-        val logo = if (cfg.includeAppLogo) """<img src="logo.png" alt="Logo" style="width:52px;height:52px;border-radius:12px;background:#fff;padding:4px;margin-bottom:6px">""" else ""
-        return """
-            $CUSTOM_MARKER_START
-            <div id="abotalal-custom-widget" dir="rtl" style="max-width:440px;margin:14px auto;padding:14px;border-radius:16px;background:#ffffff;color:#0f172a;border:1px solid #dbeafe;text-align:center;font-family:Tahoma,Arial,sans-serif;box-shadow:0 6px 18px rgba(10,46,138,.12)">
-              $ann
-              $logo
-              <div style="font-weight:700;font-size:15px;color:${cfg.primaryHex}">${escapeHtml(cfg.networkTitle)}</div>
-              <div style="font-size:12px;color:#475569;margin:4px 0">${escapeHtml(cfg.welcomeSubtitle)}</div>
-              $pkg
-              $wa
-              ${if (cfg.showSupportPhone && cfg.supportPhone.isNotBlank()) """<div style="margin-top:8px;font-size:12px;color:#64748b">للدعم: ${escapeHtml(cfg.supportPhone)}</div>""" else ""}
-            </div>
-            $CUSTOM_MARKER_END
-        """.trimIndent()
+        return """$CUSTOM_MARKER_START<div id="abotalal-custom-widget" dir="rtl" style="max-width:440px;margin:14px auto;padding:14px;border-radius:16px;background:#fff;color:#0f172a;text-align:center">$ann<div style="font-weight:700;color:${cfg.primaryHex}">${escapeHtml(cfg.networkTitle)}</div>$pkg$wa</div>$CUSTOM_MARKER_END"""
     }
 
     private fun escapeHtml(raw: String): String = raw

@@ -2056,7 +2056,7 @@ class NetworkRepository(
             host = router.host,
             ftpPort = targetPort,
             username = router.username,
-            password = router.password,
+            password = getEffectivePassword(router),
             remoteDir = remoteHtmlDir,
             localRootDir = localDir,
             onProgress = onProgress
@@ -2086,6 +2086,113 @@ class NetworkRepository(
         )
         return uploadRes
     }
+
+    suspend fun uploadSpecificPortalFiles(
+        router: RouterEntity,
+        localDir: java.io.File,
+        remoteHtmlDir: String,
+        customFtpPort: Int?,
+        relativePaths: List<String>,
+        onProgress: (HotspotFtpUploadProgress) -> Unit = {}
+    ): HotspotFtpUploadResult {
+        val client = clientFor(router)
+        val env = client.inspectHotspotLoginPageEnvironment(remoteHtmlDir)
+        var targetPort = customFtpPort?.takeIf { it in 1..65535 } ?: env.ftpPort.takeIf { it in 1..65535 } ?: 21
+        if (env.isSuccess && !env.ftpEnabled) {
+            val enabledRes = client.enableFtpServiceForHotspotUpload(customFtpPort)
+            if (!enabledRes.isSuccess) {
+                return HotspotFtpUploadResult(
+                    isSuccess = false,
+                    uploadedCount = 0,
+                    totalCount = relativePaths.size,
+                    errorMessage = "خدمة FTP معطلة وتعذر تفعيلها: ${enabledRes.errorMessage ?: ""}"
+                )
+            }
+        }
+        val res = MikroTikFtpUploader.uploadSpecificFiles(
+            host = router.host,
+            ftpPort = targetPort,
+            username = router.username,
+            password = getEffectivePassword(router),
+            remoteDir = remoteHtmlDir,
+            localRootDir = localDir,
+            relativePaths = relativePaths,
+            onProgress = onProgress
+        )
+        addLog(
+            router.userId,
+            "مزامنة فورية للبوابة",
+            "راوتر [${router.name}] • ${res.uploadedCount}/${res.totalCount} ملف ($remoteHtmlDir)",
+            res.isSuccess
+        )
+        return res
+    }
+
+    suspend fun inspectHotspotPortalAutomation(router: RouterEntity): AlamerRouterScriptSnapshot =
+        clientFor(router).inspectHotspotPortalAutomation()
+
+    suspend fun installAlamerV10OnRouter(
+        router: RouterEntity,
+        speedTiers: List<com.example.ui.screens.PortalSpeedTier>,
+        playDomains: List<String>,
+        attachProfileNames: List<String>
+    ): MikroTikResponse {
+        val res = clientFor(router).installAlamerV10OnRouter(speedTiers, playDomains, attachProfileNames)
+        addLog(
+            router.userId,
+            "تثبيت سكربت السرعات وحظر التحديثات",
+            "راوتر [${router.name}]: ${if (res.isSuccess) "تم التثبيت والتكامل بنجاح" else res.errorMessage ?: "فشل"}",
+            res.isSuccess
+        )
+        return res
+    }
+
+    suspend fun uninstallAlamerV10FromRouter(router: RouterEntity): MikroTikResponse {
+        val res = clientFor(router).uninstallAlamerV10FromRouter()
+        addLog(
+            router.userId,
+            "إزالة سكربت السرعات ALAMER V10",
+            "راوتر [${router.name}]: ${if (res.isSuccess) "تمت الإزالة" else res.errorMessage ?: "فشل"}",
+            res.isSuccess
+        )
+        return res
+    }
+
+    suspend fun setHotspotLiveTvFreeAccess(
+        router: RouterEntity,
+        enableFree: Boolean,
+        hosts: List<String>
+    ): MikroTikResponse {
+        val res = clientFor(router).setHotspotLiveTvFreeAccess(enableFree, hosts)
+        addLog(
+            router.userId,
+            if (enableFree) "تفعيل البث المباشر مجاناً بدون خصم" else "إرجاع البث المباشر عبر رصيد الكرت",
+            "راوتر [${router.name}]: ${if (res.isSuccess) "تم التحديث (${hosts.size} مضيف)" else res.errorMessage ?: "فشل"}",
+            res.isSuccess
+        )
+        return res
+    }
+
+    suspend fun setHotspotChatBridgeWalledGarden(
+        router: RouterEntity,
+        enable: Boolean,
+        extraHost: String = ""
+    ): MikroTikResponse {
+        val res = clientFor(router).setHotspotChatBridgeWalledGarden(enable, extraHost)
+        addLog(
+            router.userId,
+            if (enable) "تفعيل جسر المراسلة المجاني (Walled Garden)" else "إلغاء استثناء المراسلة",
+            "راوتر [${router.name}]: ${if (res.isSuccess) "تم التحديث" else res.errorMessage ?: "فشل"}",
+            res.isSuccess
+        )
+        return res
+    }
+
+    suspend fun fetchPortalTelegramUpdates(token: String, offset: Long = 0): List<com.example.data.telegram.TelegramIncomingUpdate> =
+        telegramManager.getUpdates(token, offset = offset, timeoutSeconds = 2)
+
+    suspend fun sendPortalTelegramMessage(token: String, chatId: String, text: String): Pair<Boolean, String?> =
+        telegramManager.sendMessage(token, chatId, text)
 
     // ================= PRO DIAGNOSTIC TOOLS (UM SETUP, SCRIPTS, LIVE INTERFACES & BTEST) =================
 

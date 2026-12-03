@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>تنبيه في الاتصال | شبك الأمير نن</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="hs-header" style="background: linear-gradient(135deg, #b91c1c, #881337); padding-bottom:34px;">
+    <h1 class="hs-title">تنبيه في الاتصال</h1>
+    <p class="hs-welcome">شبكة شبك الأمير نن</p>
+  </div>
+
+  <div class="hs-container">
+    <div class="box-card" style="text-align:center;">
+      <div style="font-size:42px; margin-bottom:6px;">🛑</div>
+      <h3 style="margin:0 0 6px 0; font-size:16px; color:#991b1b; font-weight:900;">تعذر المتابعة عبر هذا الحساب</h3>
+      
+      <div class="error-box-styled" style="margin:12px 0;">
+        <div id="errorExplanation" style="font-size:12.5px; font-weight:700;">$(error)</div>
+      </div>
+
+      <p style="font-size:12px; color:#64748b; line-height:1.5; margin:0 0 14px 0;">
+        قد يكون رصيد الكرت انتهى (جيجابايت أو وقت)، أو أن الكرت مستخدم مسبقاً. يمكنك تسجيل الدخول بكرت جديد أو تجديد الاشتراك.
+      </p>
+
+      <a href="$(link-login)" class="btn-submit">العودة لصفحة تسجيل الدخول</a>
+    </div>
+
+    <div class="box-card">
+      <div style="font-size:13px; font-weight:800; color:#0f172a; margin-bottom:6px;">💳 لشراء كرت جديد اختر من الباقات:</div>
+      <div class="plans-grid">
+        
+        <div class="card-plan">
+            <div class="plan-name">400 ميجا</div>
+            <div class="plan-price">100 ريال</div>
+            <div class="plan-details">
+                <span>4 ايام</span>
+                <span>7 ساعات</span>
+            </div>
+        </div>
+        <div class="card-plan">
+            <div class="plan-name">800 ميجا</div>
+            <div class="plan-price">200 ريال</div>
+            <div class="plan-details">
+                <span>7 أيام</span>
+                <span>7 ساعات</span>
+            </div>
+        </div>
+        <div class="card-plan">
+            <div class="plan-name">1 جيجا</div>
+            <div class="plan-price">250 ريال</div>
+            <div class="plan-details">
+                <span>7 ايام</span>
+                <span></span>
+            </div>
+        </div>
+        <div class="card-plan">
+            <div class="plan-name">2 جيجا</div>
+            <div class="plan-price">500 ريال</div>
+            <div class="plan-details">
+                <span>12 يوم</span>
+                <span>12 ساعة</span>
+            </div>
+        </div>
+        <div class="card-plan">
+            <div class="plan-name">4 جيجا</div>
+            <div class="plan-price">1000 ريال</div>
+            <div class="plan-details">
+                <span>شهر</span>
+                <span>20 ساعة</span>
+            </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="box-card">
+      <div style="font-size:12px; font-weight:800; color:#0f172a; margin-bottom:8px; text-align:center;">تواصل مع الدعم الفني:</div>
+      <div class="contacts-bar">
+        <a href="https://wa.me/778215553" class="btn-contact wa">واتساب 💬</a><a href="tel:+967778215553" class="btn-contact ph">اتصال 📞</a><a href="https://t.me/kaian_tech" class="btn-contact tg">تلغرام ✈️</a>
+      </div>
+    </div>
+
+    <div class="footer-text">برمجة وتطوير م /عبدالحميد داوؤد 778215553© 2026</div>
+  </div>
+
+  <script>
+    (function(){
+      var exp=document.getElementById('errorExplanation');if(!exp)return;
+      var t=(exp.textContent||'').toLowerCase();
+      var rules=[
+        [/invalid username or password|invalid user name or password|invalid credentials|user not found/,'اسم المستخدم أو رقم الكرت غير صحيح. تأكد من كتابة الرقم كما هو على الكرت.'],
+        [/already logged in|no more sessions are allowed|simultaneous session|session limit/,'هذا الكرت مستخدم حالياً على جهاز آخر أو وصل إلى الحد المسموح للأجهزة.'],
+        [/uptime limit|time limit|user has reached.*time/,'انتهت مدة استخدام هذا الكرت. يرجى تجديده أو استخدام كرت آخر.'],
+        [/traffic limit|download limit|upload limit|bytes limit|transfer limit/,'نفد رصيد البيانات المخصص لهذا الكرت. يرجى تجديده.'],
+        [/expired|expiration|validity|valid until/,'انتهت صلاحية هذا الكرت. يرجى مراجعة إدارة الشبكة لتجديده.'],
+        [/disabled|blocked|suspended|not allowed to log in/,'هذا الكرت موقوف حالياً من إدارة الشبكة.'],
+        [/radius.*not responding|radius.*timeout|could not.*radius/,'تعذر الاتصال بخادم المصادقة حالياً. يرجى المحاولة بعد قليل.'],
+        [/chap|pap|login method/,'تعذر التحقق من بيانات الدخول. يرجى المحاولة مرة أخرى.']
+      ];
+      for(var i=0;i<rules.length;i++){if(rules[i][0].test(t)){exp.textContent=rules[i][1];return;}}
+      if(!t||t.indexOf('$(')===0)exp.textContent='تعذر تسجيل الدخول. تحقق من بيانات الكرت وحالة صلاحيته ثم حاول مجدداً.';
+    })();
+  </script>
+</body>
+</html>
